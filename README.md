@@ -4,6 +4,8 @@
 
 **Live Web Demo**: https://dkaraush.github.io/tinyasr/web/
 
+**HuggingFace**: https://huggingface.co/TelegramMessenger/TinyASR
+
 **Full Benchmark**: https://dkaraush.github.io/tinyasr/benchmark.html
 
 ### Features
