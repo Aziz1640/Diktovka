@@ -1,0 +1,37 @@
+# Diktovka for macOS
+
+Diktovka is a menu bar app for local dictation. Hold **F8** while you speak and
+release it to insert text into the focused app. The menu remembers your choice
+of Uzbek Latin, Uzbek Cyrillic, Russian, or English. Uzbek Latin uses the
+1995 spellings (ch, sh, o‘, g‘).
+
+Enable the microphone when macOS prompts you. In System Settings → Privacy &
+Security → Accessibility, add and enable Diktovka. On a Mac keyboard that uses
+F8 for Play/Pause, enable standard function keys in System Settings → Keyboard →
+Keyboard Shortcuts → Function Keys, or hold **Fn + F8**. If you change windows
+while speech is being processed, use **Oxirgi matnni nusxalash** in the menu to
+retrieve the transcription. Recording is limited to five minutes per press.
+
+## Build from source
+
+Use macOS 13 or newer, Xcode Command Line Tools, and a Rust toolchain that
+supports Edition 2024. The build produces a native app for the current Mac's
+architecture and applies an ad-hoc signature.
+
+Use the `.gz` files in the supplied `Diktovka.app/Contents/Resources` or download
+them from upstream revision `fcb04d3b46fde69a6f73461a75567f94d613f0f9`.
+The build script verifies all three files against their Git blob IDs.
+
+- [uz.tzf.gz](https://raw.githubusercontent.com/dkaraush/tinyasr/fcb04d3b46fde69a6f73461a75567f94d613f0f9/models/uz.tzf.gz)
+- [en-ru-uk.tzf.gz](https://raw.githubusercontent.com/dkaraush/tinyasr/fcb04d3b46fde69a6f73461a75567f94d613f0f9/models/en-ru-uk.tzf.gz)
+- [silero_vad.onnx.gz](https://raw.githubusercontent.com/dkaraush/tinyasr/fcb04d3b46fde69a6f73461a75567f94d613f0f9/models/silero_vad.onnx.gz)
+
+```sh
+macos/build.sh /path/to/model-directory /path/to/output-directory
+/path/to/output-directory/Diktovka.app/Contents/MacOS/Diktovka --check-models
+/path/to/output-directory/Diktovka.app/Contents/MacOS/Diktovka --transcribe uz-Latn /path/to/16khz-mono.wav
+```
+
+Diktovka and the bundled TinyASR source and model files are provided under
+GPL-3.0-or-later. TinyASR uses Silero VAD (MIT) and models trained primarily on
+YODAS v3 (CC BY 3.0). See the upstream README and LICENSE for attribution.
