@@ -8,9 +8,9 @@ of Uzbek Latin, Uzbek Cyrillic, Russian, or English. Uzbek Latin uses the
 Enable the microphone when macOS prompts you. In System Settings → Privacy &
 Security → Accessibility, add and enable Diktovka. On a Mac keyboard that uses
 F8 for Play/Pause, enable standard function keys in System Settings → Keyboard →
-Keyboard Shortcuts → Function Keys, or hold **Fn + F8**. If you change windows
-while speech is being processed, use **Oxirgi matnni nusxalash** in the menu to
-retrieve the transcription. Recording is limited to five minutes per press.
+Keyboard Shortcuts → Function Keys, or hold **Fn + F8**. Diktovka sends the standard **Command + V** shortcut if the original app and
+window are still focused. The most recent transcription is available under
+**Oxirgi matnni nusxalash** in the menu. Recording is limited to five minutes per press.
 
 ## Build from source
 

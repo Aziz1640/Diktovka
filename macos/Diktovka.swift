@@ -53,7 +53,6 @@ final class F8Shortcut {
 
 struct InsertionTarget {
     let pid: pid_t
-    let element: AXUIElement?
     let window: AXUIElement?
 
     init?() {
@@ -61,14 +60,13 @@ struct InsertionTarget {
               app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return nil }
         pid = app.processIdentifier
         let accessibilityApp = Self.accessibilityApp(pid)
-        element = Self.elementAttribute(accessibilityApp, kAXFocusedUIElementAttribute)
         window = Self.elementAttribute(accessibilityApp, kAXFocusedWindowAttribute)
-        if let element, Self.attribute(element, kAXSubroleAttribute) as? String == kAXSecureTextFieldSubrole {
+        if Self.hasSecureFocus(accessibilityApp) {
             return nil
         }
     }
 
-    static func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+    private static func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success else { return nil }
         return value
@@ -86,6 +84,11 @@ struct InsertionTarget {
         return (value as! AXUIElement)
     }
 
+    private static func hasSecureFocus(_ app: AXUIElement) -> Bool {
+        guard let focused = elementAttribute(app, kAXFocusedUIElementAttribute) else { return false }
+        return attribute(focused, kAXSubroleAttribute) as? String == kAXSecureTextFieldSubrole
+    }
+
     func matchesFocus() -> Bool {
         guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return false }
         let app = Self.accessibilityApp(pid)
@@ -93,15 +96,7 @@ struct InsertionTarget {
             guard let focusedWindow = Self.elementAttribute(app, kAXFocusedWindowAttribute),
                   CFEqual(window, focusedWindow) else { return false }
         }
-        let focused = Self.elementAttribute(app, kAXFocusedUIElementAttribute)
-        if let focused, Self.attribute(focused, kAXSubroleAttribute) as? String == kAXSecureTextFieldSubrole {
-            return false
-        }
-        if let element {
-            guard let focused else { return false }
-            return CFEqual(element, focused)
-        }
-        return true
+        return !Self.hasSecureFocus(app)
     }
 }
 
@@ -111,13 +106,9 @@ final class TextInsertion {
 
     func insert(_ text: String, target: InsertionTarget) -> Bool {
         guard AXIsProcessTrusted(), target.matchesFocus() else { return false }
-        if let element = target.element,
-           AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, text as CFString) == .success {
-            return true
-        }
-
-        guard let down = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: true),
-              let up = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: false) else {
+        guard let source = CGEventSource(stateID: .privateState),
+              let down = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: true),
+              let up = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: false) else {
             return false
         }
         restoreClipboard()
@@ -129,7 +120,6 @@ final class TextInsertion {
             }
             return copy
         }
-        guard target.matchesFocus() else { return false }
         clipboard.clearContents()
         guard clipboard.setString(text, forType: .string) else {
             clipboard.writeObjects(snapshot)
@@ -143,10 +133,15 @@ final class TextInsertion {
             if !snapshot.isEmpty { clipboard.writeObjects(snapshot) }
         }
 
+        guard target.matchesFocus() else {
+            restoreClipboard()
+            return false
+        }
+        // Send the normal paste shortcut through the same session path as keyboard input.
         down.flags = .maskCommand
         up.flags = .maskCommand
-        down.postToPid(target.pid)
-        up.postToPid(target.pid)
+        down.post(tap: .cgSessionEventTap)
+        up.post(tap: .cgSessionEventTap)
         DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(750)) { [weak self] in
             if self?.clipboardVersion == version { self?.restoreClipboard() }
         }
@@ -180,7 +175,7 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
     private var processing = false
     private var shortcutAvailable = false
     private var keyDown = false
-    private var pendingTranscript: String?
+    private var lastTranscript: String?
     private var language = UserDefaults.standard.string(forKey: "dictationLanguage")
         .flatMap(DictationLanguage.init(rawValue:)) ?? .uzbek
 
@@ -236,7 +231,7 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
         for item in settings.items {
             item.state = (item.representedObject as? String == language.rawValue) ? .on : .off
         }
-        copy.isEnabled = pendingTranscript != nil
+        copy.isEnabled = lastTranscript != nil
         if !shortcutAvailable {
             shortcutAvailable = shortcut.install()
             if recording == nil, !processing { updateStatus(readiness) }
@@ -285,11 +280,10 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
     }
 
     @objc private func copyTranscript() {
-        guard let pendingTranscript else { return }
+        guard let lastTranscript else { return }
         insertion.restoreClipboard()
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(pendingTranscript, forType: .string)
-        self.pendingTranscript = nil
+        NSPasteboard.general.setString(lastTranscript, forType: .string)
         updateStatus("Matn nusxalandi")
     }
 
@@ -374,10 +368,10 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
         case .success(let text) where text.isEmpty:
             updateStatus("Nutq aniqlanmadi")
         case .success(let text):
+            lastTranscript = text
             if insertion.insert(text, target: target) {
-                updateStatus(readiness)
+                updateStatus("Matn tayyor · ⌘V yuborildi")
             } else {
-                pendingTranscript = text
                 updateStatus("Matn tayyor. Menyudan nusxalang.", symbol: "exclamationmark.circle")
                 NSSound.beep()
             }
