@@ -44,6 +44,7 @@ pub struct Transcription<'m> {
     last_end: f64, // end of the last word given out (s)
     para: crate::tinypar::ParaState,
     pending: alloc::collections::VecDeque<(Vec<Word>, usize)>, // multi-piece lookahead (~4 pieces) when tinypar is bound
+    ctx_graphs: Vec<Option<crate::context::ContextGraph>>,     // per-language context biasing graphs (empty = disabled)
     eof: bool,
 }
 
@@ -58,8 +59,36 @@ impl<'m> Transcription<'m> {
             m, audio: Vec::new(), vf: Vec::new(), base_frame: 0, total_samples: 0, audio_eof: false,
             vad: VadState::new(), vad_in: false, vad_done: 0,
             lang: langs[0], langs, beam: beam.max(1), open0: 0, ctx: 0, eou_tried_to: 0, ended: true, last_end: 0.0,
-            para: crate::tinypar::ParaState::new(), pending: alloc::collections::VecDeque::new(), eof: false,
+            para: crate::tinypar::ParaState::new(), pending: alloc::collections::VecDeque::new(),
+            ctx_graphs: Vec::new(), eof: false,
         }
+    }
+
+    /// Bias beam search toward rare / OOV words automatically extracted from prioritized raw text sources
+    /// `(text, weight)` (e.g. chat title = 2.0, video caption = 1.3, chat description/bio = 1.0).
+    /// Common words that the model already knows as a single BPE token are filtered out automatically.
+    /// Pass `score <= 0.0` for [`crate::DEFAULT_CONTEXT_SCORE`], or empty `sources` to clear biasing.
+    pub fn set_context(&mut self, sources: &[(&str, f32)], score: f32) {
+        if sources.is_empty() || sources.iter().all(|(s, w)| s.trim().is_empty() || *w <= 0.0) {
+            self.ctx_graphs.clear();
+            return;
+        }
+        let n = self.m.asr.langs.len();
+        self.ctx_graphs = (0..n)
+            .map(|l| if self.langs.contains(&l) { self.m.asr.build_context(l, sources, score) } else { None })
+            .collect();
+    }
+
+    /// Bias beam search toward explicit hotword phrases. Pass empty `phrases` to clear biasing.
+    pub fn set_context_phrases(&mut self, phrases: &[&str], score: f32) {
+        if phrases.is_empty() {
+            self.ctx_graphs.clear();
+            return;
+        }
+        let n = self.m.asr.langs.len();
+        self.ctx_graphs = (0..n)
+            .map(|l| if self.langs.contains(&l) { self.m.asr.build_context_phrases(l, phrases, score) } else { None })
+            .collect();
     }
 
     /// Append a chunk of 16 kHz mono f32 samples. Ignored after [`Self::finish`].
@@ -132,8 +161,11 @@ impl<'m> Transcription<'m> {
         for f in self.base_frame + self.vf.len()..to {
             let end = (f + 1) * FR as usize;
             while self.vad_done + CHUNK <= end {
-                let off = self.vad_done - base_samp;
-                let p = self.m.vad.chunk(&mut self.vad, &self.audio[off..off + CHUNK]);
+                let off = self.vad_done.saturating_sub(base_samp);
+                let Some(chunk) = self.audio.get(off..off + CHUNK) else {
+                    break;
+                };
+                let p = self.m.vad.chunk(&mut self.vad, chunk);
                 self.vad_in = p > vad_on || (self.vad_in && p > vad_off);
                 self.vad_done += CHUNK;
             }
@@ -305,17 +337,24 @@ impl Transcription<'_> {
             let last = !end && self.audio_eof && b >= n; // the audio ends inside the sentence
             let a = self.open0.saturating_sub(self.ctx).max(self.base_frame);
             let (tk, picked, map) = match pre {
-                Some((map, (enc, te))) => (self.m.asr.search(&enc, te, self.lang, self.beam, false), Some(self.lang), map),
+                Some((map, (enc, te))) => {
+                    let cg = self.ctx_graphs.get(self.lang).and_then(|c| c.as_ref());
+                    (self.m.asr.search(&enc, te, self.lang, self.beam, false, cg), Some(self.lang), map)
+                }
                 None => {
                     let (x, map) = compress(self.audio_slice(a, b), self.vf_slice(a, b), a as i64);
-                    let (tk, picked) = self.m.full(&x, &self.langs, self.beam, false);
+                    let (tk, picked) = self.m.full(&x, &self.langs, self.beam, false, &self.ctx_graphs);
                     (tk, picked, map)
                 }
             };
             if let Some(l) = picked {
                 self.lang = l;
             }
-            let tk: Vec<Token> = tk.iter().map(|t| Token { frame: map[(t.frame as usize).min(map.len() - 1)] as u32, ..*t }).collect();
+            let tk: Vec<Token> = if map.is_empty() {
+                Vec::new()
+            } else {
+                tk.iter().map(|t| Token { frame: map[(t.frame as usize).min(map.len() - 1)] as u32, ..*t }).collect()
+            };
             // the left context's own words are dropped
             let o0 = (self.open0 as i64 * FR) as f64 / SR as f64 - 0.02;
             let mut ws: Vec<W> = words(&self.m.asr.pieces, &tk, 0.0).into_iter().filter(|w| w.t >= o0).collect();

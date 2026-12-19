@@ -132,6 +132,11 @@ tinyasr_session *tinyasr_session_new(const tinyasr_models *m, const char *langs,
 const char *tinyasr_session_push(tinyasr_session *s, const float *pcm, size_t n);
 const char *tinyasr_session_finish(tinyasr_session *s);
 const char *tinyasr_session_lang(const tinyasr_session *s); /* the current language's code (valid while the models are loaded) */
+/* Context biasing from raw text (any may be NULL/empty): chat/contact title (highest priority), chat description/bio,
+ * media caption. Common 1-piece words are filtered out automatically using the model's BPE vocabulary.
+ * score <= 0 uses the default (1.5). Passing all NULL/empty clears biasing. */
+void tinyasr_session_set_context(tinyasr_session *s, const char *title, const char *description,
+                                 const char *caption, float score);
 void tinyasr_session_free(tinyasr_session *s);
 
 /* A recorded file, fed in chunks (16 kHz mono float; langs and beam as for sessions): only the full-context pass,
@@ -140,6 +145,8 @@ void tinyasr_session_free(tinyasr_session *s);
  * {"text","start","end"} in seconds, or NULL when more audio is needed), then call tinyasr_file_finish and drain
  * tinyasr_file_next until NULL. NULL if m is NULL. */
 tinyasr_file *tinyasr_file_new(const tinyasr_models *m, const char *langs, uint32_t beam);
+void tinyasr_file_set_context(tinyasr_file *f, const char *title, const char *description,
+                              const char *caption, float score);
 void tinyasr_file_push(tinyasr_file *f, const float *pcm, size_t n);
 void tinyasr_file_finish(tinyasr_file *f);
 const char *tinyasr_file_lang(const tinyasr_file *f);

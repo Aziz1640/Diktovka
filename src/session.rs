@@ -83,6 +83,7 @@ pub struct Session<'m> {
     prev_ends: Vec<(f64, String)>, // and the one before it
     last_frozen: Vec<(f64, String)>, // last few frozen words (end s, norm) to dedup late stream tail after freeze
     committed: Vec<Vec<Word>>, // kept only when tinypar is set, to format with full context at finish()
+    ctx_graphs: Vec<Option<crate::context::ContextGraph>>, // per-language context biasing graphs for full-context re-decodes
 }
 
 impl<'m> Session<'m> {
@@ -134,7 +135,33 @@ impl<'m> Session<'m> {
             prev_ends: Vec::new(),
             last_frozen: Vec::new(),
             committed: Vec::new(),
+            ctx_graphs: Vec::new(),
         }
+    }
+
+    /// Bias full-context re-decodes toward rare / OOV words automatically extracted from prioritized raw text sources
+    /// `(text, weight)`. Pass `score <= 0.0` for [`crate::DEFAULT_CONTEXT_SCORE`], or empty `sources` to clear.
+    pub fn set_context(&mut self, sources: &[(&str, f32)], score: f32) {
+        if sources.is_empty() || sources.iter().all(|(s, w)| s.trim().is_empty() || *w <= 0.0) {
+            self.ctx_graphs.clear();
+            return;
+        }
+        let n = self.m.asr.langs.len();
+        self.ctx_graphs = (0..n)
+            .map(|l| if self.langs.contains(&l) { self.m.asr.build_context(l, sources, score) } else { None })
+            .collect();
+    }
+
+    /// Bias full-context re-decodes toward explicit hotword phrases. Pass empty `phrases` to clear.
+    pub fn set_context_phrases(&mut self, phrases: &[&str], score: f32) {
+        if phrases.is_empty() {
+            self.ctx_graphs.clear();
+            return;
+        }
+        let n = self.m.asr.langs.len();
+        self.ctx_graphs = (0..n)
+            .map(|l| if self.langs.contains(&l) { self.m.asr.build_context_phrases(l, phrases, score) } else { None })
+            .collect();
     }
 
     /// The current language's code (after `finish`: the one the session ended with).
@@ -353,7 +380,7 @@ impl<'m> Session<'m> {
         // the search on this thread: other threads sleep through its small steps (fewer cycles, a few ms later);
         // in low_cpu mode, mid-sentence live refreshes use greedy (beam 1), while sentence-end / finish use opt.beam
         let beam = if self.opt.low_cpu && !final_pass { 1 } else { self.opt.beam };
-        let (tk, picked) = self.m.full(&x, &self.langs, beam, true);
+        let (tk, picked) = self.m.full(&x, &self.langs, beam, true, &self.ctx_graphs);
         if let Some(l) = picked.filter(|&l| l != self.lang) {
             // the model picked another language: the stream follows
             self.lang = l;

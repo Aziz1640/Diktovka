@@ -1303,13 +1303,14 @@ impl IhCache {
 /// Most zero-duration tokens on one frame in TDT greedy before it is forced on (the server scorer's max_sym).
 const TDT_MAX_SYM: usize = 5;
 
-/// One beam-search hypothesis: decoder state, total log-probability, tokens.
+/// One beam-search hypothesis: decoder state, total log-probability, tokens, context graph state.
 #[derive(Clone)]
 pub struct Hyp {
     dec: Decoding,
     logp: f32,
     toks: Vec<Token>,
     pending: bool, // TDT beam: the last token is not yet in `dec` (advanced only if the hypothesis survives pruning)
+    ctx: u16,      // Aho-Corasick context biasing state (0 when unused)
 }
 
 struct DecConv2 {
@@ -2124,10 +2125,31 @@ impl Model {
         toks
     }
 
+    /// Build a per-language context biasing graph from raw prioritized text sources `(text, weight)`.
+    pub fn build_context(&self, lang: usize, sources: &[(&str, f32)], score: f32) -> Option<crate::context::ContextGraph> {
+        let (_, ids) = self.joiner.out.get(lang)?;
+        crate::context::ContextGraph::from_sources(&self.pieces, ids, sources, score)
+    }
+
+    /// Build a per-language context biasing graph from explicit hotword phrases.
+    pub fn build_context_phrases(&self, lang: usize, phrases: &[&str], score: f32) -> Option<crate::context::ContextGraph> {
+        let (_, ids) = self.joiner.out.get(lang)?;
+        crate::context::ContextGraph::from_phrases(&self.pieces, ids, phrases, score)
+    }
+
     /// modified_beam_search (icefall beam_search.py): per frame, every hypothesis is extended by its log-softmax over the
     /// language's tokens; the `beam` best (hypothesis, token) pairs survive, blank keeping the text; at most one token
     /// per frame; hypotheses with the same tokens are merged (log-add). Continues from `hyps`.
-    fn beam_rnnt(&self, enc: &[f32], t: usize, lang: usize, hyps: &mut Vec<Hyp>, frame0: u32, beam: usize) {
+    fn beam_rnnt(
+        &self,
+        enc: &[f32],
+        t: usize,
+        lang: usize,
+        hyps: &mut Vec<Hyp>,
+        frame0: u32,
+        beam: usize,
+        ctx: Option<&crate::context::ContextGraph>,
+    ) {
         for h in hyps.iter_mut() {
             self.ensure_lang(&mut h.dec, lang);
         }
@@ -2147,7 +2169,13 @@ impl Model {
                 let m = logit.iter().cloned().fold(f32::MIN, f32::max);
                 let lse = crate::kernels::log_sum_exp(logit, m);
                 for (k, &v) in logit.iter().enumerate() {
-                    let score = hy.logp + v - lse;
+                    let mut score = hy.logp + v - lse;
+                    if let Some(cg) = ctx {
+                        let id = ids[k];
+                        if id != 0 {
+                            score += cg.delta(hy.ctx, id);
+                        }
+                    }
                     if cand.len() < beam || score.total_cmp(&cand.last().unwrap().0).is_gt() {
                         let pos = cand.iter().position(|c| score.total_cmp(&c.0).is_gt()).unwrap_or(cand.len());
                         cand.insert(pos, (score, hi, k, v - lse));
@@ -2164,6 +2192,9 @@ impl Model {
                 let mut hy = hyps[hi].clone();
                 hy.logp = score;
                 if id != 0 {
+                    if let Some(cg) = ctx {
+                        hy.ctx = cg.step(hy.ctx, id).0;
+                    }
                     hy.toks.push(Token { id, frame: frame0 + i as u32, logp: lp });
                     hy.pending = true;
                 }
@@ -2182,7 +2213,15 @@ impl Model {
         }
     }
 
-    fn beam_tdt(&self, dur: &Linear, enc: &[f32], t: usize, lang: usize, beam: usize) -> Vec<Token> {
+    fn beam_tdt(
+        &self,
+        dur: &Linear,
+        enc: &[f32],
+        t: usize,
+        lang: usize,
+        beam: usize,
+        ctx: Option<&crate::context::ContextGraph>,
+    ) -> Vec<Token> {
         let ep = self.joiner.enc.apply(enc, t);
         let mut ihc = IhCache::default();
         let (out, ids) = &self.joiner.out[lang];
@@ -2249,21 +2288,27 @@ impl Model {
                     let kk = beam.min(lt.len());
                     top.clear();
                     for (idx, &val) in lt.iter().enumerate() {
-                        if top.len() < kk || val > top.last().unwrap().0 {
-                            let pos = top.iter().position(|&(v, _)| val > v).unwrap_or(top.len());
-                            top.insert(pos, (val, idx));
+                        let biased = if let Some(cg) = ctx {
+                            let id = ids[idx];
+                            if id != 0 { val + cg.delta(hy.ctx, id) } else { val }
+                        } else {
+                            val
+                        };
+                        if top.len() < kk || biased > top.last().unwrap().0 {
+                            let pos = top.iter().position(|&(v, _)| biased > v).unwrap_or(top.len());
+                            top.insert(pos, (biased, idx));
                             if top.len() > kk {
                                 top.pop();
                             }
                         }
                     }
                     cand.clear();
-                    for &(_, k) in &top {
+                    for &(biased, k) in &top {
                         for (d, &l) in ld.iter().enumerate() {
                             if ids[k] == 0 && d == 0 {
                                 continue;
                             }
-                            let score = hy.logp + lt[k] + l;
+                            let score = hy.logp + biased + l;
                             if cand.len() < beam || score.total_cmp(&cand.last().unwrap().0).is_gt() {
                                 let pos = cand.iter().position(|c| score.total_cmp(&c.0).is_gt()).unwrap_or(cand.len());
                                 cand.insert(pos, (score, k, d));
@@ -2278,6 +2323,9 @@ impl Model {
                         let mut nh = hy.clone();
                         nh.logp = score;
                         if id != 0 {
+                            if let Some(cg) = ctx {
+                                nh.ctx = cg.step(nh.ctx, id).0;
+                            }
                             nh.toks.push(Token { id, frame: i as u32, logp: lt[k] });
                             nh.pending = true;
                         }
@@ -2301,11 +2349,16 @@ impl Model {
                 if i + 1 >= t { push(&mut done, hy) } else { push(&mut buckets[i + 1], hy) }
             }
         }
+        if let Some(cg) = ctx {
+            for h in &mut done {
+                h.logp += cg.finalize(h.ctx);
+            }
+        }
         Model::best(&done)
     }
 
     fn start_beam(&self, lang: usize) -> Vec<Hyp> {
-        vec![Hyp { dec: Decoding::new(self, lang), logp: 0.0, toks: Vec::new(), pending: false }]
+        vec![Hyp { dec: Decoding::new(self, lang), logp: 0.0, toks: Vec::new(), pending: false, ctx: 0 }]
     }
 
     fn best(hyps: &[Hyp]) -> Vec<Token> {
@@ -2358,9 +2411,9 @@ impl Model {
     /// this thread alone (the encoder still on all): its steps are small, and the other threads sleep through it
     /// instead of spinning between them (live re-decodes on a phone: ~10% fewer cycles, words ~7 ms later). The same
     /// results either way.
-    pub fn full(&self, audio: &[f32], lang: usize, beam: usize, serial_dec: bool) -> Vec<Token> {
+    pub fn full(&self, audio: &[f32], lang: usize, beam: usize, serial_dec: bool, ctx: Option<&crate::context::ContextGraph>) -> Vec<Token> {
         match self.encode_audio(audio, lang) {
-            Some((enc, te)) => self.search(&enc, te, lang, beam, serial_dec),
+            Some((enc, te)) => self.search(&enc, te, lang, beam, serial_dec, ctx),
             None => Vec::new(),
         }
     }
@@ -2376,14 +2429,19 @@ impl Model {
     }
 
     /// The decoding of an encoder output (`te` frames): beam search, or greedy for `beam` 1.
-    pub fn search(&self, enc: &[f32], te: usize, lang: usize, beam: usize, serial_dec: bool) -> Vec<Token> {
+    pub fn search(&self, enc: &[f32], te: usize, lang: usize, beam: usize, serial_dec: bool, ctx: Option<&crate::context::ContextGraph>) -> Vec<Token> {
         let search = || {
             if beam > 1 {
                 if let Some(dur) = &self.dur {
-                    return self.beam_tdt(dur, enc, te, lang, beam);
+                    return self.beam_tdt(dur, enc, te, lang, beam, ctx);
                 }
                 let mut hyps = self.start_beam(lang);
-                self.beam_rnnt(enc, te, lang, &mut hyps, 0, beam);
+                self.beam_rnnt(enc, te, lang, &mut hyps, 0, beam, ctx);
+                if let Some(cg) = ctx {
+                    for h in &mut hyps {
+                        h.logp += cg.finalize(h.ctx);
+                    }
+                }
                 return Model::best(&hyps);
             }
             let mut dec = Decoding::new(self, lang);

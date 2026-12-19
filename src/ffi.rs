@@ -479,6 +479,27 @@ pub unsafe extern "C" fn tinyasr_session_lang(s: *const CSession) -> *const c_ch
     unsafe { s.as_ref() }.map_or(core::ptr::null(), |s| lang_str(s.m, s.s.lang()))
 }
 
+/// Set context biasing for a live session's full-context re-decodes from raw text (any may be NULL/empty):
+/// `title` (highest priority: chat/contact/channel name), `description` (chat description / user bio),
+/// `caption` (media caption). Common 1-piece words are automatically filtered out using the model's BPE vocabulary.
+/// `score <= 0` uses the default (`1.5`). Passing all NULL/empty clears biasing.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tinyasr_session_set_context(
+    s: *mut CSession,
+    title: *const c_char,
+    description: *const c_char,
+    caption: *const c_char,
+    score: f32,
+) {
+    // SAFETY: s is null or came from tinyasr_session_new; strings are null or NUL-terminated UTF-8.
+    let Some(s) = (unsafe { s.as_mut() }) else {
+        return;
+    };
+    let (t, d, c) = unsafe { (text(title), text(description), text(caption)) };
+    let sources = [(t, 2.0f32), (c, 1.3f32), (d, 1.0f32)];
+    s.s.set_context(&sources, score);
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tinyasr_session_free(s: *mut CSession) {
     if !s.is_null() {
@@ -498,6 +519,27 @@ pub unsafe extern "C" fn tinyasr_file_new(m: *const Models, lang_list: *const c_
     let beam = if beam > 0 { beam as usize } else { crate::DEFAULT_BEAM };
     let f = Transcription::new(m, &unsafe { langs(lang_list) }, beam);
     Box::into_raw(Box::new(CFile { m, f, out: Vec::new() }))
+}
+
+/// Set context biasing for a file transcription from raw text (any may be NULL/empty):
+/// `title` (highest priority: chat/contact/channel name), `description` (chat description / user bio),
+/// `caption` (video caption). Common 1-piece words are automatically filtered out using the model's BPE vocabulary.
+/// `score <= 0` uses the default (`1.5`). Passing all NULL/empty clears biasing.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tinyasr_file_set_context(
+    f: *mut CFile,
+    title: *const c_char,
+    description: *const c_char,
+    caption: *const c_char,
+    score: f32,
+) {
+    // SAFETY: f is null or came from tinyasr_file_new; strings are null or NUL-terminated UTF-8.
+    let Some(f) = (unsafe { f.as_mut() }) else {
+        return;
+    };
+    let (t, d, c) = unsafe { (text(title), text(description), text(caption)) };
+    let sources = [(t, 2.0f32), (c, 1.3f32), (d, 1.0f32)];
+    f.f.set_context(&sources, score);
 }
 
 /// Append `n` samples (16 kHz mono float) to the file transcription.

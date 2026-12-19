@@ -37,6 +37,7 @@
 extern crate alloc;
 
 mod compat;
+mod context;
 mod fbank;
 mod kernels;
 pub mod lid;
@@ -60,6 +61,7 @@ use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::vec::Vec;
 
+pub use context::DEFAULT_CONTEXT_SCORE;
 pub use file::Transcription;
 pub use session::Session;
 pub use vad::{Vad, VadState};
@@ -220,13 +222,15 @@ impl Models {
 
     /// The full-context pass in the one of `langs` the model is most sure of (mean token log-probability): (tokens,
     /// that language; None if it wrote nothing). `serial_dec`: as `model::Model::full`.
-    fn full(&self, x: &[f32], langs: &[usize], beam: usize, serial_dec: bool) -> (Vec<crate::model::Token>, Option<usize>) {
+    fn full(&self, x: &[f32], langs: &[usize], beam: usize, serial_dec: bool, ctx: &[Option<context::ContextGraph>]) -> (Vec<crate::model::Token>, Option<usize>) {
         if let [l] = langs {
-            return (self.asr.full(x, *l, beam, serial_dec), Some(*l));
+            let cg = ctx.get(*l).and_then(|c| c.as_ref());
+            return (self.asr.full(x, *l, beam, serial_dec, cg), Some(*l));
         }
         let mut best: Option<(f32, Vec<crate::model::Token>, usize)> = None;
         for &l in langs {
-            let t = self.asr.full(x, l, beam, serial_dec);
+            let cg = ctx.get(l).and_then(|c| c.as_ref());
+            let t = self.asr.full(x, l, beam, serial_dec, cg);
             let sc = if t.is_empty() { -1e9 } else { t.iter().map(|k| k.logp).sum::<f32>() / t.len() as f32 };
             if best.as_ref().is_none_or(|b| sc > b.0) {
                 best = Some((sc, t, l));
