@@ -142,11 +142,37 @@ impl Models {
         })
     }
 
+    /// Load models directly from disk paths. The `.tzf` recognizer is streamed one tensor at a time so the full raw
+    /// file is never held in RAM alongside the packed model.
+    #[cfg(feature = "std")]
+    pub fn load_file(asr: impl AsRef<std::path::Path>, vad: impl AsRef<std::path::Path>) -> Result<Models, &'static str> {
+        let vad_bytes = std::fs::read(vad).map_err(|_| "vad file: cannot read")?;
+        Ok(Models {
+            asr: crate::model::Model::from_file(asr.as_ref())?,
+            vad: Vad::from_onnx(&vad_bytes)?,
+            para: None,
+            exec: None,
+        })
+    }
+
     /// Bind an optional `tinypar` paragraph / line-break model (`.tpar`, uncompressed). `None` disables paragraphing.
     pub fn set_para(&mut self, para: Option<&[u8]>) -> Result<(), &'static str> {
         self.para = match para {
             Some(bytes) if !bytes.is_empty() => Some(tinypar::TinyPar::from_bytes(bytes)?),
             _ => None,
+        };
+        Ok(())
+    }
+
+    /// Bind an optional `tinypar` model from a file path. `None` disables paragraphing.
+    #[cfg(feature = "std")]
+    pub fn set_para_file(&mut self, para: Option<&std::path::Path>) -> Result<(), &'static str> {
+        self.para = match para {
+            Some(p) => {
+                let bytes = std::fs::read(p).map_err(|_| "para file: cannot read")?;
+                if bytes.is_empty() { None } else { Some(tinypar::TinyPar::from_bytes(&bytes)?) }
+            }
+            None => None,
         };
         Ok(())
     }

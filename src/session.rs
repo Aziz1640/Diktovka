@@ -8,7 +8,6 @@
 //! started; `finish` freezes everything (the last sentence's end: see `close_last`). Language: one fixed, or with
 //! several allowed each re-decode runs in each of them and keeps the one the model is surest of (the stream follows).
 
-use alloc::format;
 use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
@@ -163,6 +162,7 @@ impl<'m> Session<'m> {
     }
 
     /// End of audio: everything is frozen (the last `Commit`), then nothing more happens.
+    #[cold]
     pub fn finish(&mut self) -> Vec<Event> {
         let m = self.m;
         m.with_threads(|| self.finish_here())
@@ -275,6 +275,7 @@ impl<'m> Session<'m> {
     }
 
     /// Frozen words go out once (commit); the open region and the live tail on every change.
+    #[cold]
     fn display(&mut self) {
         // stream words after the last word the re-decode wrote (not after the audio it saw: if it wrote nothing for
         // the end, the stream's words stay)
@@ -469,7 +470,7 @@ impl<'m> Session<'m> {
         self.turn0 = self.pos;
         let Some(last) = self.open.last_mut() else { return };
         if !is_end(&last.w, &self.m.asr.langs[self.lang]) {
-            last.w = format!("{}{}", trim_trail(&last.w, &self.m.asr.langs[self.lang]), end_mark(&self.m.asr.langs[self.lang]));
+            last.w = crate::compat::cat_char(trim_trail(&last.w, &self.m.asr.langs[self.lang]), end_mark(&self.m.asr.langs[self.lang]));
         }
         self.freeze(self.open.len(), self.pos - FR, 0);
     }
@@ -656,7 +657,7 @@ pub(crate) fn open_end(w: &str, lang: &crate::model::LangInfo) -> bool {
 /// The last word of the audio closed: a full stop if the speaker had finished, else "..." (a full stop taken off).
 pub(crate) fn close(w: &str, finished: bool, lang: &crate::model::LangInfo) -> String {
     let base = trim_trail(w.trim_end_matches(end_mark(lang)), lang);
-    if finished { format!("{base}{}", end_mark(lang)) } else { format!("{base}...") }
+    if finished { crate::compat::cat_char(base, end_mark(lang)) } else { crate::compat::cat2(base, "...") }
 }
 
 

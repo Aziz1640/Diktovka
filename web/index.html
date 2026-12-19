@@ -189,15 +189,25 @@ onmessage = async ev => {
     } else if (m.type === "file") {
       stop();
       const t = performance.now(), l = cstr(m.langs);
-      const f = withPcm(m.x, p => x.tinyasr_file_new(models[m.file], p, m.x.length, l[0], BEAM));
+      const totalSec = m.x.length / 16000;
+      const f = x.tinyasr_file_new(models[m.file], l[0], BEAM);
       free(l);
-      for (let r; (r = x.tinyasr_file_next(f));) {
-        postMessage({ type: "events", ev: [{ type: "commit", words: JSON.parse(str(r)) }] });
-        postMessage({ type: "progress", done: x.tinyasr_file_progress(f), lang: str(x.tinyasr_file_lang(f)) });
+      const drain = () => {
+        for (let r; (r = x.tinyasr_file_next(f));) {
+          postMessage({ type: "events", ev: [{ type: "commit", words: JSON.parse(str(r)) }] });
+          postMessage({ type: "progress", done: totalSec > 0 ? Math.min(1, x.tinyasr_file_position(f) / totalSec) : 1, lang: str(x.tinyasr_file_lang(f)) });
+        }
+      };
+      for (let off = 0; off < m.x.length; off += 80000) {
+        const ch = m.x.subarray(off, Math.min(off + 80000, m.x.length));
+        withPcm(ch, p => x.tinyasr_file_push(f, p, ch.length));
+        drain();
       }
+      x.tinyasr_file_finish(f);
+      drain();
       const lang = str(x.tinyasr_file_lang(f));
       x.tinyasr_file_free(f);
-      postMessage({ type: "filedone", rtf: (performance.now() - t) / 1000 / (m.x.length / 16000), lang });
+      postMessage({ type: "filedone", rtf: (performance.now() - t) / 1000 / totalSec, lang });
     }
   } catch (err) { postMessage({ type: "error", text: String(err && err.stack || err) }); }
 };
