@@ -34,18 +34,28 @@ verify_model silero_vad.onnx.gz a7c248644718ed29544de783889463a292995045
 
 export MACOSX_DEPLOYMENT_TARGET=13.0
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/target}"
-cargo build --release --offline --features c-api --manifest-path "$root/Cargo.toml"
+architecture="${DIKTOVKA_ARCH:-$(uname -m)}"
+case "$architecture" in
+    arm64) target=aarch64-apple-darwin ;;
+    x86_64) target=x86_64-apple-darwin ;;
+    *) echo "Unsupported Mac architecture: $architecture" >&2; exit 64 ;;
+esac
+cargo build --release --offline --features c-api --target "$target" --manifest-path "$root/Cargo.toml"
 mkdir -p "$contents/MacOS" "$contents/Resources" "$CARGO_TARGET_DIR/swift-cache"
 
-xcrun swiftc -O -target "$(uname -m)-apple-macosx13.0" \
+xcrun swiftc -O -target "$architecture-apple-macosx13.0" \
     -module-cache-path "$CARGO_TARGET_DIR/swift-cache" \
     -import-objc-header "$here/Diktovka-Bridging.h" \
-    "$here/"*.swift "$CARGO_TARGET_DIR/release/libtinyasr.a" -lz \
+    "$here/"*.swift "$CARGO_TARGET_DIR/$target/release/libtinyasr.a" -lz \
     -o "$contents/MacOS/Diktovka"
 
 cp "$here/Info.plist" "$contents/Info.plist"
 cp "$root/LICENSE" "$contents/Resources/LICENSE-TinyASR.txt"
 cp "$models/uz.tzf.gz" "$models/en-ru-uk.tzf.gz" "$models/silero_vad.onnx.gz" "$contents/Resources/"
-codesign --force --sign - "$bundle"
+if [ -n "${DIKTOVKA_APP_SIGN_IDENTITY:-}" ]; then
+    codesign --force --options runtime --timestamp --sign "$DIKTOVKA_APP_SIGN_IDENTITY" "$bundle"
+else
+    codesign --force --sign - "$bundle"
+fi
 codesign --verify --strict "$bundle"
 mv "$bundle" "$app"

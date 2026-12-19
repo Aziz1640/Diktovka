@@ -35,3 +35,22 @@ macos/build.sh /path/to/model-directory /path/to/output-directory
 Diktovka and the bundled TinyASR source and model files are provided under
 GPL-3.0-or-later. TinyASR uses Silero VAD (MIT) and models trained primarily on
 YODAS v3 (CC BY 3.0). See the upstream README and LICENSE for attribution.
+
+## macOS installer
+
+The package installs Diktovka into Applications on Apple silicon or Intel Macs
+running macOS 13 or newer. Quit an older copy of Diktovka before installing.
+Open Diktovka from Applications, then grant microphone and Accessibility access
+to the installed copy when macOS asks.
+
+To build the package, make the `aarch64-apple-darwin` and
+`x86_64-apple-darwin` Rust targets available, then run:
+
+```sh
+macos/package.sh /path/to/model-directory /path/to/Diktovka-macOS.pkg
+```
+
+For distribution, set `DIKTOVKA_APP_SIGN_IDENTITY` to a Developer ID Application
+identity and `DIKTOVKA_INSTALLER_SIGN_IDENTITY` to a Developer ID Installer
+identity while building. Submit the signed package for Apple notarization and
+staple the ticket before sharing it.
