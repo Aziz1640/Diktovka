@@ -49,6 +49,17 @@ xcrun swiftc -O -target "$architecture-apple-macosx13.0" \
     "$here/"*.swift "$CARGO_TARGET_DIR/$target/release/libtinyasr.a" -lz \
     -o "$contents/MacOS/Diktovka"
 
+iconset="$stage/Diktovka.iconset"
+mkdir "$iconset"
+for size in 16 32 128 256 512; do
+    sips -z "$size" "$size" "$root/assets/Diktovka.png" \
+        --out "$iconset/icon_${size}x${size}.png" >/dev/null
+    retina=$((size * 2))
+    sips -z "$retina" "$retina" "$root/assets/Diktovka.png" \
+        --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
+done
+iconutil -c icns "$iconset" -o "$contents/Resources/Diktovka.icns"
+
 cp "$here/Info.plist" "$contents/Info.plist"
 cp "$root/LICENSE" "$contents/Resources/LICENSE-TinyASR.txt"
 cp "$models/uz.tzf.gz" "$models/en-ru-uk.tzf.gz" "$models/silero_vad.onnx.gz" "$contents/Resources/"

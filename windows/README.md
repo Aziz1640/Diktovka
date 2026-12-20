@@ -14,7 +14,7 @@ running with administrator privileges. Diktovka runs as the current user.
 ## Build
 
 The build script requires Rust with target `x86_64-pc-windows-gnu`, Zig 0.15,
-NSIS 3, Git, and gzip. Use the same three pinned model archives as the [macOS
+NSIS 3, ImageMagick, Git, and gzip. Use the same three pinned model archives as the [macOS
 build](../macos/README.md). The installer is per user and includes an
 uninstaller in Windows Settings.
 

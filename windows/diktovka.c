@@ -36,6 +36,7 @@ typedef struct {
 
 static HWND tray_window;
 static HHOOK shortcut_hook;
+static HICON app_icon;
 static NOTIFYICONDATAW tray_icon;
 static UINT taskbar_created;
 static HWAVEIN microphone;
@@ -47,7 +48,7 @@ static char model_directory[4 * MAX_PATH];
 static wchar_t *last_text;
 
 static void set_status(const wchar_t *message, LPCWSTR icon) {
-    tray_icon.hIcon = LoadIconW(NULL, icon);
+    tray_icon.hIcon = icon == IDI_APPLICATION && app_icon ? app_icon : LoadIconW(NULL, icon);
     swprintf(tray_icon.szTip, ARRAYSIZE(tray_icon.szTip), L"Diktovka · %ls", message);
     Shell_NotifyIconW(NIM_MODIFY, &tray_icon);
 }
@@ -344,7 +345,11 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR arguments, int 
         language >= ARRAYSIZE(languages))
         language = 0;
 
-    WNDCLASSW class_info = { .lpfnWndProc = window_proc, .hInstance = instance, .lpszClassName = window_class };
+    app_icon = LoadIconW(instance, MAKEINTRESOURCEW(101));
+    WNDCLASSW class_info = {
+        .lpfnWndProc = window_proc, .hInstance = instance,
+        .lpszClassName = window_class, .hIcon = app_icon
+    };
     RegisterClassW(&class_info);
     tray_window = CreateWindowExW(WS_EX_TOOLWINDOW, window_class, L"Diktovka", WS_OVERLAPPED,
                                   0, 0, 0, 0, NULL, NULL, instance, NULL);

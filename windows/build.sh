@@ -27,9 +27,16 @@ unpack uz.tzf c401f86636f691edb358866ac1deafed68cc812f
 unpack en-ru-uk.tzf b3c9fc7d8f0270eaeae847dfb85d43e81450308f
 unpack silero_vad.onnx a7c248644718ed29544de783889463a292995045
 
+magick "$root/assets/Diktovka.png" -define icon:auto-resize=256,128,64,48,32,24,16 "$stage/Diktovka.ico"
+cp "$here/diktovka.rc" "$stage/diktovka.rc"
+(
+    cd "$stage"
+    "${ZIG:-zig}" rc /fo diktovka.res diktovka.rc
+)
+
 cargo build --offline --release --target x86_64-pc-windows-gnu --manifest-path "$here/engine/Cargo.toml"
 "${ZIG:-zig}" cc -target x86_64-windows-gnu -std=c11 -Wall -Wextra -Werror -O2 -Wl,--subsystem,windows \
-    "$here/diktovka.c" "$CARGO_TARGET_DIR/x86_64-pc-windows-gnu/release/libdiktovka_windows_engine.a" \
+    "$here/diktovka.c" "$stage/diktovka.res" "$CARGO_TARGET_DIR/x86_64-pc-windows-gnu/release/libdiktovka_windows_engine.a" \
     -lwinmm -lshell32 -luser32 -ladvapi32 -lws2_32 -luserenv -lbcrypt -lntdll -ldbghelp -lapi-ms-win-core-synch-l1-2-0 -lkernel32 -lunwind \
     -o "$stage/Diktovka.exe"
 cp "$root/LICENSE" "$stage/LICENSE-TinyASR.txt"
