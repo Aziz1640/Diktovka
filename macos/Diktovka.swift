@@ -131,8 +131,9 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
     private let copy = NSMenuItem(title: "Oxirgi matnni nusxalash", action: #selector(copyTranscript), keyEquivalent: "")
     #if DIKTOVKA_UPDATES
     private lazy var updaterController = SPUStandardUpdaterController(
-        startingUpdater: true, updaterDelegate: self, userDriverDelegate: nil
+        startingUpdater: true, updaterDelegate: self, userDriverDelegate: self
     )
+    private var scheduledUpdatePending = false
     private lazy var checkForUpdatesItem = NSMenuItem(
         title: "Yangilanishlarni tekshirish…", action: #selector(checkForUpdates), keyEquivalent: ""
     )
@@ -379,6 +380,9 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
             } else {
                 finishRecording()
             }
+            #if DIKTOVKA_UPDATES
+            presentScheduledUpdateWhenReady()
+            #endif
         }
     }
 
@@ -456,6 +460,9 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
             updateStatus(error.localizedDescription, symbol: "exclamationmark.circle")
             NSSound.beep()
         }
+        #if DIKTOVKA_UPDATES
+        presentScheduledUpdateWhenReady()
+        #endif
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -469,9 +476,38 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
 }
 
 #if DIKTOVKA_UPDATES
-extension DictationApp: SPUUpdaterDelegate {
+extension DictationApp: SPUUpdaterDelegate, SPUStandardUserDriverDelegate {
+    var supportsGentleScheduledUpdateReminders: Bool { true }
+
+    func standardUserDriverShouldHandleShowingScheduledUpdate(_ update: SUAppcastItem,
+                                                              andInImmediateFocus immediateFocus: Bool) -> Bool {
+        false
+    }
+
+    func standardUserDriverWillHandleShowingUpdate(_ handleShowingUpdate: Bool, forUpdate update: SUAppcastItem,
+                                                   state: SPUUserUpdateState) {
+        guard !handleShowingUpdate else { return }
+        scheduledUpdatePending = true
+        presentScheduledUpdateWhenReady()
+    }
+
+    func standardUserDriverWillFinishUpdateSession() {
+        scheduledUpdatePending = false
+    }
+
+    private func presentScheduledUpdateWhenReady() {
+        guard scheduledUpdatePending, !keyDown, recording == nil, !processing else { return }
+        // Leave time for the receiving app to process the dictation paste before activation.
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(800)) { [weak self] in
+            guard let self, self.scheduledUpdatePending, !self.keyDown,
+                  self.recording == nil, !self.processing else { return }
+            self.checkForUpdates()
+        }
+    }
+
     @objc private func checkForUpdates() {
         guard recording == nil, !processing, updaterController.updater.canCheckForUpdates else { return }
+        scheduledUpdatePending = false
         NSApp.activate(ignoringOtherApps: true)
         updaterController.checkForUpdates(nil)
     }
