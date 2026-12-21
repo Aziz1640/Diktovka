@@ -43,7 +43,16 @@ esac
 cargo build --release --offline --features c-api --target "$target" --manifest-path "$root/Cargo.toml"
 mkdir -p "$contents/MacOS" "$contents/Resources" "$CARGO_TARGET_DIR/swift-cache"
 
-xcrun swiftc -O -target "$architecture-apple-macosx13.0" \
+swift_options=(-O -target "$architecture-apple-macosx13.0")
+sparkle="${DIKTOVKA_SPARKLE_DIR:-}"
+if [ -n "$sparkle" ]; then
+    swift_options+=(-D DIKTOVKA_UPDATES -F "$sparkle" -framework Sparkle
+        -Xlinker -rpath -Xlinker @executable_path/../Frameworks)
+    mkdir "$contents/Frameworks"
+    ditto "$sparkle/Sparkle.framework" "$contents/Frameworks/Sparkle.framework"
+    cp "$sparkle/LICENSE" "$contents/Resources/LICENSE-Sparkle.txt"
+fi
+xcrun swiftc "${swift_options[@]}" \
     -module-cache-path "$CARGO_TARGET_DIR/swift-cache" \
     -import-objc-header "$here/Diktovka-Bridging.h" \
     "$here/"*.swift "$CARGO_TARGET_DIR/$target/release/libtinyasr.a" -lz \
@@ -60,14 +69,18 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns "$iconset" -o "$contents/Resources/Diktovka.icns"
 
-cp "$here/Info.plist" "$contents/Info.plist"
+plist="$contents/Info.plist"
+cp "$here/Info.plist" "$plist"
+if [ -n "$sparkle" ]; then
+    source "$root/release/update-channel.sh"
+    plutil -insert SUFeedURL -string "$macos_appcast" "$plist"
+    plutil -insert SUPublicEDKey -string "$macos_update_key" "$plist"
+    plutil -insert SUEnableAutomaticChecks -bool YES "$plist"
+    plutil -insert SUAllowsAutomaticUpdates -bool NO "$plist"
+    plutil -insert SUAllowsPackageUpdates -bool NO "$plist"
+    plutil -insert SUVerifyUpdateBeforeExtraction -bool YES "$plist"
+fi
 cp "$root/LICENSE" "$contents/Resources/LICENSE-TinyASR.txt"
 cp "$models/uz.tzf.gz" "$models/en-ru-uk.tzf.gz" "$models/silero_vad.onnx.gz" "$contents/Resources/"
-if [ -n "${DIKTOVKA_APP_SIGN_IDENTITY:-}" ]; then
-    codesign --force --options runtime --timestamp --entitlements "$here/Diktovka.entitlements" \
-        --sign "$DIKTOVKA_APP_SIGN_IDENTITY" "$bundle"
-else
-    codesign --force --sign - "$bundle"
-fi
-codesign --verify --strict "$bundle"
+bash "$here/sign-app.sh" "$bundle"
 mv "$bundle" "$app"

@@ -11,6 +11,10 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <wchar.h>
+#ifdef DIKTOVKA_UPDATES
+#include <winsparkle.h>
+#include "update-channel.h"
+#endif
 
 char *diktovka_transcribe(const char *directory, const int16_t *pcm, size_t count, unsigned language);
 void diktovka_free(char *text);
@@ -24,7 +28,7 @@ static const wchar_t *languages[] = {
 
 enum {
     MSG_TRAY = WM_APP + 1, MSG_BEGIN, MSG_END, MSG_TRANSCRIPT,
-    ID_LANGUAGE = 100, ID_COPY = 200, ID_QUIT, ID_STATUS,
+    ID_LANGUAGE = 100, ID_COPY = 200, ID_QUIT, ID_STATUS, ID_UPDATE,
     SAMPLE_RATE = 16000, MAX_SAMPLES = SAMPLE_RATE * 300
 };
 
@@ -47,6 +51,30 @@ static BOOL pressed, processing;
 static DWORD language;
 static char model_directory[4 * MAX_PATH];
 static wchar_t *last_text;
+
+#ifdef DIKTOVKA_UPDATES
+static BOOL updater_ready;
+static volatile LONG dictation_busy;
+
+static int __cdecl can_shut_down_for_update(void) {
+    return InterlockedCompareExchange(&dictation_busy, 0, 0) == 0;
+}
+
+static void __cdecl shut_down_for_update(void) {
+    PostMessageW(tray_window, WM_CLOSE, 0, 0);
+}
+
+static BOOL start_updater(void) {
+    if (!win_sparkle_set_eddsa_public_key(DIKTOVKA_UPDATE_KEY))
+        return FALSE;
+    win_sparkle_set_appcast_url(DIKTOVKA_UPDATE_FEED);
+    win_sparkle_set_registry_path("Software\\TinyASR\\Diktovka\\WinSparkle");
+    win_sparkle_set_can_shutdown_callback(can_shut_down_for_update);
+    win_sparkle_set_shutdown_request_callback(shut_down_for_update);
+    win_sparkle_init();
+    return TRUE;
+}
+#endif
 
 static void set_status(const wchar_t *message, LPCWSTR icon) {
     tray_icon.hIcon = icon == IDI_APPLICATION && app_icon ? app_icon : LoadIconW(NULL, icon);
@@ -134,6 +162,11 @@ static void show_menu(void) {
     }
     AppendMenuW(menu, MF_POPUP, (UINT_PTR)variants, L"Nutq tili");
     AppendMenuW(menu, MF_STRING | (last_text ? 0 : MF_GRAYED), ID_COPY, L"Oxirgi matnni nusxalash");
+#ifdef DIKTOVKA_UPDATES
+    if (updater_ready)
+        AppendMenuW(menu, MF_STRING | (recording || processing ? MF_GRAYED : 0),
+                    ID_UPDATE, L"Yangilanishlarni tekshirish…");
+#endif
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
     AppendMenuW(menu, MF_STRING, ID_QUIT, L"Diktovkani yopish");
 
@@ -148,6 +181,10 @@ static void show_menu(void) {
         store_language(action - ID_LANGUAGE);
     else if (action == ID_COPY)
         copy_last_text();
+#ifdef DIKTOVKA_UPDATES
+    else if (action == ID_UPDATE && updater_ready && !recording && !processing)
+        win_sparkle_check_update_with_ui();
+#endif
     else if (action == ID_QUIT)
         PostMessageW(tray_window, WM_CLOSE, 0, 0);
 }
@@ -193,6 +230,9 @@ static void begin_recording(HWND target) {
     ZeroMemory(&buffer, sizeof(buffer));
     buffer.lpData = (LPSTR)job->audio;
     buffer.dwBufferLength = MAX_SAMPLES * sizeof(*job->audio);
+#ifdef DIKTOVKA_UPDATES
+    InterlockedExchange(&dictation_busy, 1);
+#endif
     if (waveInOpen(&microphone, WAVE_MAPPER, &format, 0, 0, CALLBACK_NULL) != MMSYSERR_NOERROR)
         microphone = NULL;
     if (!microphone ||
@@ -201,6 +241,9 @@ static void begin_recording(HWND target) {
         waveInStart(microphone) != MMSYSERR_NOERROR) {
         release_microphone();
         free_job(job);
+#ifdef DIKTOVKA_UPDATES
+        InterlockedExchange(&dictation_busy, 0);
+#endif
         set_status(L"Mikrofon ochilmadi. Ruxsatni tekshiring.", IDI_WARNING);
         return;
     }
@@ -228,6 +271,9 @@ static void end_recording(void) {
     HANDLE worker = CreateThread(NULL, 0, recognize_thread, job, 0, NULL);
     if (!worker) {
         free_job(job);
+#ifdef DIKTOVKA_UPDATES
+        InterlockedExchange(&dictation_busy, 0);
+#endif
         set_status(L"Matnga aylantirib bo‘lmadi", IDI_WARNING);
         return;
     }
@@ -238,6 +284,9 @@ static void end_recording(void) {
 
 static void finish_transcription(HWND target, char *text) {
     processing = FALSE;
+#ifdef DIKTOVKA_UPDATES
+    InterlockedExchange(&dictation_busy, 0);
+#endif
     if (!text) {
         set_status(L"TinyASR modeli yoki audio o‘qilmadi", IDI_WARNING);
     } else if (!*text) {
@@ -375,12 +424,19 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR arguments, int 
     if (!shortcut_hook)
         set_status(L"F8 tugmasi ulanmagan", IDI_WARNING);
 
+#ifdef DIKTOVKA_UPDATES
+    updater_ready = start_updater();
+#endif
     MSG message;
     BOOL result;
     while ((result = GetMessageW(&message, NULL, 0, 0)) > 0) {
         TranslateMessage(&message);
         DispatchMessageW(&message);
     }
+#ifdef DIKTOVKA_UPDATES
+    if (updater_ready)
+        win_sparkle_cleanup();
+#endif
     CloseHandle(single_instance);
     return result < 0 ? 1 : 0;
 }

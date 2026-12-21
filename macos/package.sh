@@ -38,13 +38,7 @@ ditto "$stage/arm64/Diktovka.app" "$app"
 lipo -create "$stage/arm64/Diktovka.app/Contents/MacOS/Diktovka" \
     "$stage/intel/Diktovka.app/Contents/MacOS/Diktovka" -output "$stage/Diktovka"
 mv "$stage/Diktovka" "$app/Contents/MacOS/Diktovka"
-if [ -n "${DIKTOVKA_APP_SIGN_IDENTITY:-}" ]; then
-    codesign --force --options runtime --timestamp --entitlements "$here/Diktovka.entitlements" \
-        --sign "$DIKTOVKA_APP_SIGN_IDENTITY" "$app"
-else
-    codesign --force --sign - "$app"
-fi
-codesign --verify --strict --all-architectures "$app"
+bash "$here/sign-app.sh" "$app"
 
 pkgbuild --analyze --root "$stage/root" "$stage/components.plist"
 plutil -replace '0.BundleIsRelocatable' -bool NO "$stage/components.plist"

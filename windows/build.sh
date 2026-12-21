@@ -35,10 +35,24 @@ cp "$here/diktovka.rc" "$stage/diktovka.rc"
 )
 
 cargo build --offline --release --target x86_64-pc-windows-gnu --manifest-path "$here/engine/Cargo.toml"
-"${ZIG:-zig}" cc -target x86_64-windows-gnu -std=c11 -Wall -Wextra -Werror -O2 -Wl,--subsystem,windows \
+compiler_options=(-target x86_64-windows-gnu -std=c11 -Wall -Wextra -Werror -O2 -Wl,--subsystem,windows)
+installer_options=("-DAPP_DIR=$stage" "-DOUTPUT=$stage/Diktovka-Setup.exe")
+winsparkle="${DIKTOVKA_WINSPARKLE_DIR:-}"
+if [ -n "$winsparkle" ]; then
+    source "$root/release/update-channel.sh"
+    printf '#define DIKTOVKA_UPDATE_FEED "%s"\n#define DIKTOVKA_UPDATE_KEY "%s"\n' \
+        "$windows_appcast" "$windows_update_key" > "$stage/update-channel.h"
+    compiler_options+=(-DDIKTOVKA_UPDATES -I "$winsparkle/include" -I "$stage"
+        "$winsparkle/x64/Release/WinSparkle.lib")
+    installer_options+=(-DDIKTOVKA_UPDATES)
+    cp "$winsparkle/x64/Release/WinSparkle.dll" "$stage/"
+    cp "$winsparkle/COPYING" "$stage/LICENSE-WinSparkle.txt"
+    cp "$winsparkle/COPYING.expat" "$stage/LICENSE-WinSparkle-Expat.txt"
+fi
+"${ZIG:-zig}" cc "${compiler_options[@]}" \
     "$here/diktovka.c" "$stage/diktovka.res" "$CARGO_TARGET_DIR/x86_64-pc-windows-gnu/release/libdiktovka_windows_engine.a" \
     -lwinmm -lshell32 -luser32 -ladvapi32 -lws2_32 -luserenv -lbcrypt -lntdll -ldbghelp -lapi-ms-win-core-synch-l1-2-0 -lkernel32 -lunwind \
     -o "$stage/Diktovka.exe"
 cp "$root/LICENSE" "$stage/LICENSE-TinyASR.txt"
-makensis -WX -V3 "-DAPP_DIR=$stage" "-DOUTPUT=$stage/Diktovka-Setup.exe" "$here/installer.nsi"
+makensis -WX -V3 "${installer_options[@]}" "$here/installer.nsi"
 mv "$stage/Diktovka-Setup.exe" "$destination"

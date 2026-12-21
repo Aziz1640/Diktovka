@@ -1,6 +1,9 @@
 import AppKit
 import AVFoundation
 import Carbon
+#if DIKTOVKA_UPDATES
+import Sparkle
+#endif
 
 struct InsertionTarget {
     let pid: pid_t
@@ -126,6 +129,14 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
     private var selectedShortcut = UserDefaults.standard.data(forKey: "dictationShortcut")
         .flatMap { try? JSONDecoder().decode(DictationShortcut.self, from: $0) } ?? DictationShortcut.presets[0]
     private let copy = NSMenuItem(title: "Oxirgi matnni nusxalash", action: #selector(copyTranscript), keyEquivalent: "")
+    #if DIKTOVKA_UPDATES
+    private lazy var updaterController = SPUStandardUpdaterController(
+        startingUpdater: true, updaterDelegate: self, userDriverDelegate: nil
+    )
+    private lazy var checkForUpdatesItem = NSMenuItem(
+        title: "Yangilanishlarni tekshirish…", action: #selector(checkForUpdates), keyEquivalent: ""
+    )
+    #endif
     private var recording: Recording?
     private var processing = false
     private var shortcutAvailable = false
@@ -174,6 +185,11 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
         menu.addItem(permissions)
         copy.target = self
         menu.addItem(copy)
+        #if DIKTOVKA_UPDATES
+        _ = updaterController
+        checkForUpdatesItem.target = self
+        menu.addItem(checkForUpdatesItem)
+        #endif
         menu.addItem(.separator())
         let quit = NSMenuItem(title: "Diktovkani yopish", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.addItem(quit)
@@ -203,6 +219,9 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
             item.state = (item.representedObject as? String == language.rawValue) ? .on : .off
         }
         copy.isEnabled = lastTranscript != nil
+        #if DIKTOVKA_UPDATES
+        checkForUpdatesItem.isEnabled = recording == nil && !processing && updaterController.updater.canCheckForUpdates
+        #endif
         if !shortcutAvailable {
             shortcutAvailable = shortcut.install(selectedShortcut)
             if recording == nil, !processing { updateStatus(readiness) }
@@ -448,3 +467,23 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
         insertion.restoreClipboard()
     }
 }
+
+#if DIKTOVKA_UPDATES
+extension DictationApp: SPUUpdaterDelegate {
+    @objc private func checkForUpdates() {
+        guard recording == nil, !processing, updaterController.updater.canCheckForUpdates else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        updaterController.checkForUpdates(nil)
+    }
+
+    func updater(_ updater: SPUUpdater, shouldPostponeRelaunchForUpdate item: SUAppcastItem,
+                 untilInvokingBlock invocation: @escaping () -> Void) -> Bool {
+        guard recording != nil || processing else { return false }
+        finishRecording()
+        worker.async {
+            DispatchQueue.main.async { invocation() }
+        }
+        return true
+    }
+}
+#endif
