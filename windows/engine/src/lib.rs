@@ -7,7 +7,12 @@ static ENGINE: Mutex<Option<(PathBuf, Models)>> = Mutex::new(None);
 // These positions match the menu IDs stored by the Windows app.
 const LANGUAGES: [&str; 5] = ["uz-Latn", "uz-Cyrl", "ru", "en", "uz-Latn"];
 
-fn transcribe(directory: &Path, pcm: &[i16], language: usize) -> Option<CString> {
+fn transcribe(
+    directory: &Path,
+    pcm: &[i16],
+    language: usize,
+    simplify_punctuation: bool,
+) -> Option<CString> {
     let code = LANGUAGES.get(language)?;
     if pcm.len() < 1600 {
         return Some(CString::default());
@@ -55,7 +60,19 @@ fn transcribe(directory: &Path, pcm: &[i16], language: usize) -> Option<CString>
             result.push_str(&word.text);
         }
     }
-    CString::new(result.trim()).ok()
+    format_transcript(&result, simplify_punctuation)
+}
+
+fn format_transcript(result: &str, simplify_punctuation: bool) -> Option<CString> {
+    if !simplify_punctuation {
+        return CString::new(result.trim()).ok();
+    }
+
+    let without_commas = result.replace(',', "");
+    let text = without_commas
+        .trim_end_matches(|c: char| c == '.' || c.is_whitespace())
+        .trim_start();
+    CString::new(text).ok()
 }
 
 /// Returns UTF-8 owned by the caller, or null if the model could not be read.
@@ -69,6 +86,21 @@ pub unsafe extern "C" fn diktovka_transcribe(
     count: usize,
     language: u32,
 ) -> *mut c_char {
+    unsafe { diktovka_transcribe_with_punctuation(directory, pcm, count, language, 0) }
+}
+
+/// Returns UTF-8 owned by the caller, with optional punctuation simplification.
+///
+/// # Safety
+/// `directory` is a valid C string and `pcm` points to `count` samples for this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn diktovka_transcribe_with_punctuation(
+    directory: *const c_char,
+    pcm: *const i16,
+    count: usize,
+    language: u32,
+    simplify_punctuation: u32,
+) -> *mut c_char {
     if directory.is_null() || pcm.is_null() || count > 16_000 * 300 {
         return std::ptr::null_mut();
     }
@@ -77,15 +109,35 @@ pub unsafe extern "C" fn diktovka_transcribe(
         return std::ptr::null_mut();
     };
     let pcm = unsafe { std::slice::from_raw_parts(pcm, count) };
-    transcribe(Path::new(directory), pcm, language as usize)
-        .map_or(std::ptr::null_mut(), CString::into_raw)
+    transcribe(
+        Path::new(directory),
+        pcm,
+        language as usize,
+        simplify_punctuation != 0,
+    )
+    .map_or(std::ptr::null_mut(), CString::into_raw)
 }
 
 /// # Safety
-/// Only pass a pointer once, and only if returned by `diktovka_transcribe`.
+/// Only pass a pointer once, and only if returned by one of the transcription functions above.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn diktovka_free(text: *mut c_char) {
     if !text.is_null() {
         drop(unsafe { CString::from_raw(text) });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::format_transcript;
+
+    #[test]
+    fn punctuation_is_optional_and_preserves_internal_periods() {
+        let transcript = "Salom, dunyo. Yaxshimisiz? Ha. ";
+        let original = format_transcript(transcript, false).unwrap();
+        let simplified = format_transcript(transcript, true).unwrap();
+        assert_eq!(original.to_str().unwrap(), transcript.trim());
+        assert_eq!(simplified.to_str().unwrap(), "Salom dunyo. Yaxshimisiz? Ha");
+        assert!(format_transcript(" ,... ", true).unwrap().as_bytes().is_empty());
     }
 }

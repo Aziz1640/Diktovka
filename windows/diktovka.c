@@ -16,7 +16,8 @@
 #include "update-channel.h"
 #endif
 
-char *diktovka_transcribe(const char *directory, const int16_t *pcm, size_t count, unsigned language);
+char *diktovka_transcribe_with_punctuation(const char *directory, const int16_t *pcm, size_t count,
+                                         unsigned language, unsigned simplify_punctuation);
 void diktovka_free(char *text);
 
 static const wchar_t window_class[] = L"TinyASR.Diktovka.Tray";
@@ -28,7 +29,7 @@ static const wchar_t *languages[] = {
 
 enum {
     MSG_TRAY = WM_APP + 1, MSG_BEGIN, MSG_END, MSG_TRANSCRIPT,
-    ID_LANGUAGE = 100, ID_COPY = 200, ID_QUIT, ID_STATUS, ID_UPDATE,
+    ID_LANGUAGE = 100, ID_COPY = 200, ID_QUIT, ID_STATUS, ID_UPDATE, ID_PUNCTUATION,
     SAMPLE_RATE = 16000, MAX_SAMPLES = SAMPLE_RATE * 300
 };
 
@@ -37,6 +38,7 @@ typedef struct {
     size_t count;
     HWND target;
     DWORD language;
+    DWORD simplify_punctuation;
 } Job;
 
 static HWND tray_window;
@@ -48,7 +50,7 @@ static HWAVEIN microphone;
 static WAVEHDR buffer;
 static Job *recording;
 static BOOL pressed, processing;
-static DWORD language;
+static DWORD language, simplify_punctuation;
 static char model_directory[4 * MAX_PATH];
 static wchar_t *last_text;
 
@@ -161,6 +163,8 @@ static void show_menu(void) {
         AppendMenuW(variants, MF_STRING | (index == language ? MF_CHECKED : 0), ID_LANGUAGE + index, languages[index]);
     }
     AppendMenuW(menu, MF_POPUP, (UINT_PTR)variants, L"Nutq tili");
+    AppendMenuW(menu, MF_STRING | (simplify_punctuation ? MF_CHECKED : 0), ID_PUNCTUATION,
+                L"Vergul va yakuniy nuqtani olib tashlash");
     AppendMenuW(menu, MF_STRING | (last_text ? 0 : MF_GRAYED), ID_COPY, L"Oxirgi matnni nusxalash");
 #ifdef DIKTOVKA_UPDATES
     if (updater_ready)
@@ -179,6 +183,11 @@ static void show_menu(void) {
     PostMessageW(tray_window, WM_NULL, 0, 0);
     if (action >= ID_LANGUAGE && action < ID_LANGUAGE + ARRAYSIZE(languages))
         store_language(action - ID_LANGUAGE);
+    else if (action == ID_PUNCTUATION) {
+        simplify_punctuation = !simplify_punctuation;
+        RegSetKeyValueW(HKEY_CURRENT_USER, registry_key, L"SimplifyPunctuation", REG_DWORD,
+                        &simplify_punctuation, sizeof(simplify_punctuation));
+    }
     else if (action == ID_COPY)
         copy_last_text();
 #ifdef DIKTOVKA_UPDATES
@@ -223,6 +232,7 @@ static void begin_recording(HWND target) {
     }
     job->target = target;
     job->language = language;
+    job->simplify_punctuation = simplify_punctuation;
     WAVEFORMATEX format = {
         .wFormatTag = WAVE_FORMAT_PCM, .nChannels = 1, .nSamplesPerSec = SAMPLE_RATE,
         .nAvgBytesPerSec = 2 * SAMPLE_RATE, .nBlockAlign = 2, .wBitsPerSample = 16
@@ -253,7 +263,8 @@ static void begin_recording(HWND target) {
 
 static DWORD WINAPI recognize_thread(LPVOID argument) {
     Job *job = argument;
-    char *text = diktovka_transcribe(model_directory, job->audio, job->count, job->language);
+    char *text = diktovka_transcribe_with_punctuation(model_directory, job->audio, job->count,
+                                                     job->language, job->simplify_punctuation);
     HWND target = job->target;
     free_job(job);
     if (!PostMessageW(tray_window, MSG_TRANSCRIPT, (WPARAM)target, (LPARAM)text))
@@ -398,6 +409,10 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR arguments, int 
     if (RegGetValueW(HKEY_CURRENT_USER, registry_key, L"Language", RRF_RT_REG_DWORD, NULL, &language, &bytes) ||
         language >= ARRAYSIZE(languages))
         language = 0;
+    bytes = sizeof(simplify_punctuation);
+    if (RegGetValueW(HKEY_CURRENT_USER, registry_key, L"SimplifyPunctuation", RRF_RT_REG_DWORD,
+                    NULL, &simplify_punctuation, &bytes))
+        simplify_punctuation = 0;
 
     app_icon = LoadIconW(instance, MAKEINTRESOURCEW(101));
     WNDCLASSW class_info = {

@@ -108,7 +108,7 @@ final class Recognizer {
         }
     }
 
-    func transcribe(_ url: URL, language: DictationLanguage) throws -> String {
+    func transcribe(_ url: URL, language: DictationLanguage, simplifyPunctuation: Bool = false) throws -> String {
         let file = try AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false)
         let format = file.processingFormat
         guard format.sampleRate == 16_000, format.channelCount == 1, file.length <= 16_000 * 310 else {
@@ -136,7 +136,8 @@ final class Recognizer {
                 result += word.text
             }
         }
-        let text = result.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = simplifyPunctuation ? Self.simplifiedPunctuation(in: result)
+            : result.trimmingCharacters(in: .whitespacesAndNewlines)
         guard language == .uzbek else { return text }
         // The model uses the revised Uzbek alphabet. This mode uses the 1995 Latin spellings.
         let spellings = ["ç": "ch", "Ç": "Ch", "ş": "sh", "Ş": "Sh",
@@ -144,5 +145,13 @@ final class Recognizer {
         return spellings.reduce(text) { text, pair in
             text.replacingOccurrences(of: pair.key, with: pair.value)
         }
+    }
+
+    static func simplifiedPunctuation(in transcript: String) -> String {
+        var text = transcript.replacingOccurrences(of: ",", with: "")
+        while let last = text.last, last == "." || last.isWhitespace {
+            text.removeLast()
+        }
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
