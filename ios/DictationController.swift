@@ -4,6 +4,18 @@ import Foundation
 import UIKit
 import UniformTypeIdentifiers
 
+private actor OfflineTranscription {
+    private let recognizer = Recognizer(resources: Bundle.main.bundleURL)
+
+    func transcribe(_ url: URL, directory: URL, language: DictationLanguage,
+                    simplifyPunctuation: Bool) -> Result<String, Error> {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        return Result {
+            try recognizer.transcribe(url, language: language, simplifyPunctuation: simplifyPunctuation)
+        }
+    }
+}
+
 @MainActor
 final class DictationController: ObservableObject {
     enum Phase {
@@ -32,8 +44,7 @@ final class DictationController: ObservableObject {
         didSet { UserDefaults.standard.set(simplifyPunctuation, forKey: "simplifyPunctuation") }
     }
 
-    private let worker = DispatchQueue(label: "diktovka.ios.transcription", qos: .userInitiated)
-    private let recognizer = Recognizer(resources: Bundle.main.bundleURL)
+    private let transcriber = OfflineTranscription()
     private var isActive = false
     private var startRequested = false
     private var recording: Recording?
@@ -143,14 +154,10 @@ final class DictationController: ObservableObject {
         let directory = recording.directory
         let language = recording.language
         let simplifyPunctuation = recording.simplifyPunctuation
-        worker.async { [weak self, recognizer] in
-            let result = Result {
-                try recognizer.transcribe(url, language: language, simplifyPunctuation: simplifyPunctuation)
-            }
-            try? FileManager.default.removeItem(at: directory)
-            DispatchQueue.main.async { [weak self] in
-                self?.finishTranscription(result)
-            }
+        Task(priority: .userInitiated) { [weak self, transcriber] in
+            let result = await transcriber.transcribe(url, directory: directory, language: language,
+                                                      simplifyPunctuation: simplifyPunctuation)
+            self?.finishTranscription(result)
         }
     }
 
