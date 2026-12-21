@@ -18,7 +18,8 @@ void diktovka_free(char *text);
 static const wchar_t window_class[] = L"TinyASR.Diktovka.Tray";
 static const wchar_t registry_key[] = L"Software\\TinyASR\\Diktovka";
 static const wchar_t *languages[] = {
-    L"O‘zbekcha (lotin)", L"O‘zbekcha (kirill)", L"Русский", L"English"
+    L"O‘zbekcha (lotin)", L"O‘zbekcha (kirill)", L"Русский", L"English",
+    L"O‘zbekcha (yangi lotin)"
 };
 
 enum {
@@ -125,8 +126,12 @@ static void show_menu(void) {
     }
     AppendMenuW(menu, MF_STRING | MF_GRAYED, ID_STATUS, tray_icon.szTip);
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
-    for (DWORD index = 0; index < ARRAYSIZE(languages); ++index)
+    // Group the Uzbek choices without changing the IDs in existing preferences.
+    const DWORD language_order[] = {0, 4, 1, 2, 3};
+    for (size_t item = 0; item < ARRAYSIZE(language_order); ++item) {
+        DWORD index = language_order[item];
         AppendMenuW(variants, MF_STRING | (index == language ? MF_CHECKED : 0), ID_LANGUAGE + index, languages[index]);
+    }
     AppendMenuW(menu, MF_POPUP, (UINT_PTR)variants, L"Nutq tili");
     AppendMenuW(menu, MF_STRING | (last_text ? 0 : MF_GRAYED), ID_COPY, L"Oxirgi matnni nusxalash");
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);

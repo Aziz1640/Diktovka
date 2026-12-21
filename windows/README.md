@@ -1,7 +1,8 @@
 # Diktovka for Windows
 
 Install Diktovka on 64-bit Windows 10 or 11 and open it from the Start menu.
-Diktovka lives in the notification area. Select the language under **Nutq tili**.
+Diktovka lives in the notification area. Under **Nutq tili**, choose
+**O‘zbekcha (yangi lotin)** for ç, ş, ö, ğ or **O‘zbekcha (lotin)** for ch, sh, o‘, g‘.
 Put the cursor in a text field, hold **F8** while you speak, and release it.
 It transcribes offline using the models included in the installer. A recording
 can last up to five minutes. Use **Oxirgi matnni nusxalash** to copy the last

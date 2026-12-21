@@ -3,6 +3,7 @@ import Foundation
 
 enum DictationLanguage: String, CaseIterable {
     case uzbek = "uz-Latn"
+    case uzbekRevised = "uz-Latn-2026"
     case uzbekCyrillic = "uz-Cyrl"
     case russian = "ru"
     case english = "en"
@@ -10,15 +11,20 @@ enum DictationLanguage: String, CaseIterable {
     var title: String {
         switch self {
         case .uzbek: return "O‘zbekcha (lotin)"
+        case .uzbekRevised: return "O‘zbekcha (yangi lotin)"
         case .uzbekCyrillic: return "O‘zbekcha (kirill)"
         case .russian: return "Русский"
         case .english: return "English"
         }
     }
 
+    var modelLanguage: String {
+        self == .uzbekRevised ? Self.uzbek.rawValue : rawValue
+    }
+
     var model: String {
         switch self {
-        case .uzbek, .uzbekCyrillic: return "uz.tzf"
+        case .uzbek, .uzbekRevised, .uzbekCyrillic: return "uz.tzf"
         case .russian, .english: return "en-ru-uk.tzf"
         }
     }
@@ -115,8 +121,8 @@ final class Recognizer {
         try file.read(into: buffer)
         guard let samples = buffer.floatChannelData?[0] else { throw DictationError.audio }
         let model = try load(language.model)
-        guard try supportedLanguages(for: language).contains(language.rawValue),
-              let transcription = tinyasr_file_new(model, samples, Int(buffer.frameLength), language.rawValue, 4) else {
+        guard try supportedLanguages(for: language).contains(language.modelLanguage),
+              let transcription = tinyasr_file_new(model, samples, Int(buffer.frameLength), language.modelLanguage, 4) else {
             throw DictationError.decoding
         }
         defer { tinyasr_file_free(transcription) }

@@ -4,8 +4,9 @@ Diktovka is a menu bar app for local dictation. Hold the shortcut while you spea
 and release it to insert text into the focused app. Under **Tugma**, choose F8
 (the default), Control + Option + Space, Option + Space, or record your own
 keyboard shortcut. Diktovka remembers the selected shortcut. The menu remembers your choice
-of Uzbek Latin, Uzbek Cyrillic, Russian, or English. Uzbek Latin uses the
-1995 spellings (ch, sh, o‘, g‘).
+of Uzbek Latin, revised Uzbek Latin, Uzbek Cyrillic, Russian, or English.
+Choose **O‘zbekcha (yangi lotin)** for the revised spellings (ç, ş, ö, ğ).
+**O‘zbekcha (lotin)** uses the 1995 spellings (ch, sh, o‘, g‘).
 
 Enable the microphone when macOS prompts you. Diktovka then opens Accessibility
 settings if needed. Enable Diktovka there, or add the installed copy from

@@ -4,14 +4,15 @@ use std::sync::Mutex;
 use tinyasr::{Files, Models, Transcription};
 
 static ENGINE: Mutex<Option<(PathBuf, Models)>> = Mutex::new(None);
-const LANGUAGES: [&str; 4] = ["uz-Latn", "uz-Cyrl", "ru", "en"];
+// These positions match the menu IDs stored by the Windows app.
+const LANGUAGES: [&str; 5] = ["uz-Latn", "uz-Cyrl", "ru", "en", "uz-Latn"];
 
 fn transcribe(directory: &Path, pcm: &[i16], language: usize) -> Option<CString> {
     let code = LANGUAGES.get(language)?;
     if pcm.len() < 1600 {
         return Some(CString::default());
     }
-    let model_file = if language < 2 { "uz.tzf" } else { "en-ru-uk.tzf" };
+    let model_file = if code.starts_with("uz-") { "uz.tzf" } else { "en-ru-uk.tzf" };
     let model_path = directory.join(model_file);
     let mut engine = ENGINE.lock().ok()?;
     if engine.as_ref().is_none_or(|(path, _)| *path != model_path) {

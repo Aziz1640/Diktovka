@@ -7,7 +7,7 @@ if arguments.count > 1 {
         switch arguments[1] {
         case "--check-models":
             for language in DictationLanguage.allCases {
-                guard try recognizer.supportedLanguages(for: language).contains(language.rawValue) else {
+                guard try recognizer.supportedLanguages(for: language).contains(language.modelLanguage) else {
                     throw DictationError.model(language.rawValue)
                 }
                 print("\(language.rawValue) OK")
