@@ -14,11 +14,11 @@ Name "Diktovka"
 OutFile "${OUTPUT}"
 InstallDir "$LOCALAPPDATA\Programs\Diktovka"
 InstallDirRegKey HKCU "Software\TinyASR\Diktovka" "InstallDir"
-BrandingText "Diktovka 1.8"
-VIProductVersion "1.8.0.0"
+BrandingText "Diktovka 1.9"
+VIProductVersion "1.9.0.0"
 VIAddVersionKey "ProductName" "Diktovka"
 VIAddVersionKey "FileDescription" "Diktovka offline dictation installer"
-VIAddVersionKey "FileVersion" "1.8.0.0"
+VIAddVersionKey "FileVersion" "1.9.0.0"
 VIAddVersionKey "LegalCopyright" "Diktovka contributors, GPL-3.0-or-later"
 
 !define MUI_FINISHPAGE_RUN "$INSTDIR\Diktovka.exe"
@@ -58,7 +58,7 @@ Section "Diktovka"
 
     WriteRegStr HKCU "Software\TinyASR\Diktovka" "InstallDir" "$INSTDIR"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Diktovka" "DisplayName" "Diktovka"
-    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Diktovka" "DisplayVersion" "1.8"
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Diktovka" "DisplayVersion" "1.9"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Diktovka" "InstallLocation" "$INSTDIR"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Diktovka" "UninstallString" '"$INSTDIR\Uninstall.exe"'
     WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Diktovka" "NoModify" 1
