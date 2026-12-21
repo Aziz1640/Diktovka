@@ -1,14 +1,16 @@
 # Diktovka for macOS
 
-Diktovka is a menu bar app for local dictation. Hold **F8** while you speak and
-release it to insert text into the focused app. The menu remembers your choice
+Diktovka is a menu bar app for local dictation. Hold the shortcut while you speak
+and release it to insert text into the focused app. Under **Tugma**, choose F8
+(the default), Control + Option + Space, Option + Space, or record your own
+keyboard shortcut. Diktovka remembers the selected shortcut. The menu remembers your choice
 of Uzbek Latin, Uzbek Cyrillic, Russian, or English. Uzbek Latin uses the
 1995 spellings (ch, sh, o‘, g‘).
 
 Enable the microphone when macOS prompts you. Diktovka then opens Accessibility
 settings if needed. Enable Diktovka there, or add the installed copy from
 Applications if it is missing. To reopen the relevant permission step, choose
-**Ruxsatlarni sozlash** from the menu or press and release **F8**. On a Mac keyboard that uses
+**Ruxsatlarni sozlash** from the menu or press and release the shortcut. On a Mac keyboard that uses
 F8 for Play/Pause, enable standard function keys in System Settings → Keyboard →
 Keyboard Shortcuts → Function Keys, or hold **Fn + F8**. Diktovka sends the standard **Command + V** shortcut if the original app and
 window are still focused. The most recent transcription is available under
@@ -54,5 +56,10 @@ macos/package.sh /path/to/model-directory /path/to/Diktovka-macOS.pkg
 
 For distribution, set `DIKTOVKA_APP_SIGN_IDENTITY` to a Developer ID Application
 identity and `DIKTOVKA_INSTALLER_SIGN_IDENTITY` to a Developer ID Installer
-identity while building. Submit the signed package for Apple notarization and
-staple the ticket before sharing it.
+identity while building. Set `DIKTOVKA_NOTARY_PROFILE` to the saved Notary
+Service Keychain profile to notarize and staple the installer. Pass a third
+path to attach the app’s own ticket from that submission and export it as a ZIP:
+
+```sh
+macos/package.sh /path/to/models /path/to/Diktovka-macOS.pkg /path/to/Diktovka-app.zip
+```

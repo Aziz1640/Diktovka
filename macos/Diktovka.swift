@@ -2,55 +2,6 @@ import AppKit
 import AVFoundation
 import Carbon
 
-final class F8Shortcut {
-    private static let signature: OSType = 0x444B5456
-    private var handler: EventHandlerRef?
-    private var shortcut: EventHotKeyRef?
-    private let action: (Bool) -> Void
-
-    init(action: @escaping (Bool) -> Void) {
-        self.action = action
-    }
-
-    func install() -> Bool {
-        if shortcut != nil { return true }
-        var events = [
-            EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed)),
-            EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyReleased))
-        ]
-        let target = GetApplicationEventTarget()
-        let status = InstallEventHandler(target, { _, event, data in
-            guard let event, let data else { return OSStatus(eventNotHandledErr) }
-            var identifier = EventHotKeyID()
-            guard GetEventParameter(
-                event, OSType(kEventParamDirectObject), OSType(typeEventHotKeyID),
-                nil, MemoryLayout<EventHotKeyID>.size, nil, &identifier
-            ) == noErr, identifier.signature == F8Shortcut.signature else {
-                return OSStatus(eventNotHandledErr)
-            }
-            let instance = Unmanaged<F8Shortcut>.fromOpaque(data).takeUnretainedValue()
-            instance.action(GetEventKind(event) == UInt32(kEventHotKeyPressed))
-            return noErr
-        }, events.count, &events, Unmanaged.passUnretained(self).toOpaque(), &handler)
-        guard status == noErr else { return false }
-
-        let result = RegisterEventHotKey(
-            UInt32(kVK_F8), 0, EventHotKeyID(signature: Self.signature, id: 1),
-            target, OptionBits(kEventHotKeyExclusive), &shortcut
-        )
-        if result != noErr, let handler {
-            RemoveEventHandler(handler)
-            self.handler = nil
-        }
-        return result == noErr
-    }
-
-    deinit {
-        if let shortcut { UnregisterEventHotKey(shortcut) }
-        if let handler { RemoveEventHandler(handler) }
-    }
-}
-
 struct InsertionTarget {
     let pid: pid_t
     let window: AXUIElement?
@@ -166,10 +117,14 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
     private let worker = DispatchQueue(label: "diktovka.tinyasr", qos: .userInitiated)
     private let recognizer = Recognizer(resources: Bundle.main.resourceURL!)
     private let insertion = TextInsertion()
-    private lazy var shortcut = F8Shortcut { [weak self] down in self?.handleF8(down) }
+    private lazy var shortcut = GlobalShortcut { [weak self] down in self?.handleShortcut(down) }
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let summary = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let settings = NSMenu(title: "Til")
+    private let shortcuts = NSMenu(title: "Tugma")
+    private let shortcutMenuItem = NSMenuItem(title: "Tugma", action: nil, keyEquivalent: "")
+    private var selectedShortcut = UserDefaults.standard.data(forKey: "dictationShortcut")
+        .flatMap { try? JSONDecoder().decode(DictationShortcut.self, from: $0) } ?? DictationShortcut.presets[0]
     private let copy = NSMenuItem(title: "Oxirgi matnni nusxalash", action: #selector(copyTranscript), keyEquivalent: "")
     private var recording: Recording?
     private var processing = false
@@ -199,6 +154,21 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
         }
         menu.addItem(languages)
 
+        shortcutMenuItem.submenu = shortcuts
+        shortcuts.autoenablesItems = false
+        for preset in DictationShortcut.presets {
+            let item = NSMenuItem(title: preset.label, action: #selector(selectShortcut(_:)), keyEquivalent: "")
+            item.representedObject = preset
+            item.target = self
+            shortcuts.addItem(item)
+        }
+        shortcuts.addItem(.separator())
+        let custom = NSMenuItem(title: "Boshqa tugmani tanlash…", action: #selector(captureShortcut), keyEquivalent: "")
+        custom.target = self
+        shortcuts.addItem(custom)
+        menu.addItem(shortcutMenuItem)
+        updateShortcutMenu()
+
         let permissions = NSMenuItem(title: "Ruxsatlarni sozlash", action: #selector(setUpPermissions), keyEquivalent: "")
         permissions.target = self
         menu.addItem(permissions)
@@ -209,7 +179,7 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
         menu.addItem(quit)
         statusItem.menu = menu
 
-        shortcutAvailable = shortcut.install()
+        shortcutAvailable = shortcut.install(selectedShortcut)
         updateStatus(readiness)
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
         let defaults = UserDefaults.standard
@@ -222,10 +192,10 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
     }
 
     private var readiness: String {
-        if !shortcutAvailable { return "F8 band. Uni ishlatayotgan ilovani yoping." }
+        if !shortcutAvailable { return "\(selectedShortcut.label) band. Menyudan boshqa tugma tanlang." }
         if AVCaptureDevice.authorizationStatus(for: .audio) != .authorized { return "Mikrofon ruxsati kerak" }
         if !AXIsProcessTrusted() { return "Accessibility ruxsati kerak" }
-        return "F8 ni bosib turib gapiring"
+        return "\(selectedShortcut.label) ni bosib turib gapiring"
     }
 
     func menuWillOpen(_ menu: NSMenu) {
@@ -234,7 +204,7 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
         }
         copy.isEnabled = lastTranscript != nil
         if !shortcutAvailable {
-            shortcutAvailable = shortcut.install()
+            shortcutAvailable = shortcut.install(selectedShortcut)
             if recording == nil, !processing { updateStatus(readiness) }
         }
         if !AXIsProcessTrusted() || AVCaptureDevice.authorizationStatus(for: .audio) != .authorized
@@ -248,6 +218,80 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
         language = chosen
         UserDefaults.standard.set(code, forKey: "dictationLanguage")
         if recording == nil, !processing { updateStatus(readiness) }
+    }
+
+    private func updateShortcutMenu() {
+        shortcutMenuItem.title = "Tugma · \(selectedShortcut.label)"
+        for item in shortcuts.items {
+            let preset = item.representedObject as? DictationShortcut
+            item.state = preset?.matches(selectedShortcut) == true ? .on : .off
+        }
+    }
+
+    @objc private func selectShortcut(_ sender: NSMenuItem) {
+        guard let selection = sender.representedObject as? DictationShortcut else { return }
+        changeShortcut(to: selection)
+    }
+
+    private func changeShortcut(to selection: DictationShortcut) {
+        guard recording == nil, !processing else { return }
+        shortcut.uninstall()
+        keyDown = false
+        openSetupOnRelease = false
+        shortcutAvailable = shortcut.install(selection)
+        if shortcutAvailable {
+            selectedShortcut = selection
+            if let data = try? JSONEncoder().encode(selection) {
+                UserDefaults.standard.set(data, forKey: "dictationShortcut")
+            }
+            updateShortcutMenu()
+            updateStatus(readiness)
+        } else {
+            shortcutAvailable = shortcut.install(selectedShortcut)
+            updateStatus("\(selection.label) ni ulab bo‘lmadi. Boshqa tugma tanlang.",
+                         symbol: "exclamationmark.circle")
+        }
+    }
+
+    @objc private func captureShortcut() {
+        guard recording == nil, !processing else { return }
+        shortcut.uninstall()
+        keyDown = false
+        openSetupOnRelease = false
+
+        let alert = NSAlert()
+        alert.messageText = "Diktovka tugmasini tanlang"
+        alert.informativeText = "Funksiya tugmasini yoki ⌃, ⌥, ⌘ qatnashgan kombinatsiyani bosib qo‘yib yuboring."
+        alert.addButton(withTitle: "Bekor qilish").keyEquivalent = "\u{1b}"
+
+        var pending: DictationShortcut?
+        var captured: DictationShortcut?
+        let monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { event in
+            if event.type == .keyDown {
+                if event.keyCode == UInt16(kVK_Escape),
+                   event.modifierFlags.intersection([.control, .option, .command, .shift]).isEmpty {
+                    return event
+                }
+                if !event.isARepeat {
+                    pending = DictationShortcut(event: event)
+                    if pending == nil { NSSound.beep() }
+                }
+            } else if let pending, pending.keyCode == UInt32(event.keyCode) {
+                captured = pending
+                NSApp.stopModal()
+            }
+            return nil
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
+        alert.window.orderOut(nil)
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        if let captured {
+            changeShortcut(to: captured)
+        } else {
+            shortcutAvailable = shortcut.install(selectedShortcut)
+            updateStatus(readiness)
+        }
     }
 
     @objc private func setUpPermissions() {
@@ -303,7 +347,7 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
         statusItem.button?.toolTip = "Diktovka · \(message)"
     }
 
-    private func handleF8(_ down: Bool) {
+    private func handleShortcut(_ down: Bool) {
         if down {
             guard !keyDown else { return }
             keyDown = true
@@ -353,7 +397,7 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
 
     func audioRecorderDidFinishRecording(_ recorder: AVAudioRecorder, successfully flag: Bool) {
         guard recording?.recorder === recorder else { return }
-        let message = flag ? "F8 ni qo‘yib yuboring" : "Mikrofondan yozib bo‘lmadi"
+        let message = flag ? "\(selectedShortcut.label) ni qo‘yib yuboring" : "Mikrofondan yozib bo‘lmadi"
         updateStatus(message, symbol: "mic.slash")
     }
 
