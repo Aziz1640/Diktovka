@@ -115,6 +115,7 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
         let directory: URL
         let target: InsertionTarget
         let language: DictationLanguage
+        let simplifyPunctuation: Bool
     }
 
     private let worker = DispatchQueue(label: "diktovka.tinyasr", qos: .userInitiated)
@@ -129,6 +130,8 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
     private var selectedShortcut = UserDefaults.standard.data(forKey: "dictationShortcut")
         .flatMap { try? JSONDecoder().decode(DictationShortcut.self, from: $0) } ?? DictationShortcut.presets[0]
     private let copy = NSMenuItem(title: "Oxirgi matnni nusxalash", action: #selector(copyTranscript), keyEquivalent: "")
+    private let punctuationItem = NSMenuItem(title: "Vergul va yakuniy nuqtani olib tashlash",
+                                             action: #selector(togglePunctuation), keyEquivalent: "")
     #if DIKTOVKA_UPDATES
     private lazy var updaterController = SPUStandardUpdaterController(
         startingUpdater: true, updaterDelegate: self, userDriverDelegate: self
@@ -147,6 +150,7 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
     private var lastTranscript: String?
     private var language = UserDefaults.standard.string(forKey: "dictationLanguage")
         .flatMap(DictationLanguage.init(rawValue:)) ?? .uzbek
+    private var simplifyPunctuation = UserDefaults.standard.bool(forKey: "simplifyPunctuation")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
@@ -181,6 +185,8 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
         menu.addItem(shortcutMenuItem)
         updateShortcutMenu()
 
+        punctuationItem.target = self
+        menu.addItem(punctuationItem)
         let permissions = NSMenuItem(title: "Ruxsatlarni sozlash", action: #selector(setUpPermissions), keyEquivalent: "")
         permissions.target = self
         menu.addItem(permissions)
@@ -219,6 +225,7 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
         for item in settings.items {
             item.state = (item.representedObject as? String == language.rawValue) ? .on : .off
         }
+        punctuationItem.state = simplifyPunctuation ? .on : .off
         copy.isEnabled = lastTranscript != nil
         #if DIKTOVKA_UPDATES
         checkForUpdatesItem.isEnabled = recording == nil && !processing && updaterController.updater.canCheckForUpdates
@@ -238,6 +245,11 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
         language = chosen
         UserDefaults.standard.set(code, forKey: "dictationLanguage")
         if recording == nil, !processing { updateStatus(readiness) }
+    }
+
+    @objc private func togglePunctuation() {
+        simplifyPunctuation.toggle()
+        UserDefaults.standard.set(simplifyPunctuation, forKey: "simplifyPunctuation")
     }
 
     private func updateShortcutMenu() {
@@ -409,7 +421,8 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
             ])
             recorder.delegate = self
             guard recorder.record(forDuration: 300) else { throw DictationError.audio }
-            recording = Recording(recorder: recorder, directory: directory, target: target, language: language)
+            recording = Recording(recorder: recorder, directory: directory, target: target, language: language,
+                                  simplifyPunctuation: simplifyPunctuation)
             updateStatus("Tinglayapti…", symbol: "mic.fill", recording: true)
         } catch {
             try? FileManager.default.removeItem(at: directory)
@@ -432,10 +445,13 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
         updateStatus("Matnga aylantiryapti…", symbol: "waveform")
         let url = recording.recorder.url
         let language = recording.language
+        let simplifyPunctuation = recording.simplifyPunctuation
         let target = recording.target
         let directory = recording.directory
         worker.async { [weak self, recognizer] in
-            let result = Result { try recognizer.transcribe(url, language: language) }
+            let result = Result {
+                try recognizer.transcribe(url, language: language, simplifyPunctuation: simplifyPunctuation)
+            }
             try? FileManager.default.removeItem(at: directory)
             DispatchQueue.main.async { [weak self] in
                 self?.finishTranscription(result, target: target)
