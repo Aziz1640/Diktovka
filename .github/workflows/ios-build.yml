@@ -1,0 +1,87 @@
+name: iPhone build
+
+on:
+  push:
+    paths:
+      - ".github/workflows/ios-build.yml"
+      - "ios/**"
+      - "macos/Recognition.swift"
+      - "macos/Diktovka-Bridging.h"
+      - "include/**"
+      - "src/**"
+      - "models/**"
+      - "Cargo.toml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          sparse-checkout: |
+            /Cargo.toml
+            /LICENSE
+            /README.md
+            /include/
+            /src/
+            /ios/
+            /macos/Diktovka-Bridging.h
+            /macos/Recognition.swift
+            /models/en-ru-uk.tzf.gz
+            /models/silero_vad.onnx.gz
+            /models/uz.tzf.gz
+          sparse-checkout-cone-mode: false
+
+      - name: Install Rust targets
+        run: |
+          rustup update stable
+          rustup target add --toolchain stable aarch64-apple-ios aarch64-apple-ios-sim
+          echo "RUSTUP_TOOLCHAIN=stable" >> "$GITHUB_ENV"
+
+      - name: Build iPhone and simulator
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/diktovka-artifacts"
+          for sdk in iphoneos iphonesimulator; do
+            xcodebuild -project ios/Diktovka.xcodeproj -scheme Diktovka \
+              -configuration Release -sdk "$sdk" \
+              -derivedDataPath "$RUNNER_TEMP/diktovka-$sdk" \
+              ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build
+            app="$RUNNER_TEMP/diktovka-$sdk/Build/Products/Release-$sdk/Diktovka.app"
+            test -f "$app/Diktovka"
+            test -f "$app/uz.tzf.gz"
+            test -f "$app/en-ru-uk.tzf.gz"
+            test -f "$app/silero_vad.onnx.gz"
+            test -d "$app/Metadata.appIntents"
+            ditto -c -k --keepParent "$app" "$RUNNER_TEMP/diktovka-artifacts/Diktovka-$sdk.zip"
+          done
+
+      - name: Launch on an iPhone simulator
+        run: |
+          set -euo pipefail
+          device="$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          runtimes = json.load(sys.stdin)["devices"]
+          for runtime in reversed(sorted(runtimes)):
+              if "SimRuntime.iOS-" in runtime:
+                  for phone in runtimes[runtime]:
+                      if phone.get("isAvailable") and phone["name"].startswith("iPhone"):
+                          print(phone["udid"])
+                          sys.exit()
+          sys.exit("No iPhone simulator available")
+          ')"
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          app="$RUNNER_TEMP/diktovka-iphonesimulator/Build/Products/Release-iphonesimulator/Diktovka.app"
+          xcrun simctl install "$device" "$app"
+          xcrun simctl launch "$device" local.tinyasr.diktovka.ios
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Diktovka-iOS-unsigned
+          path: ${{ runner.temp }}/diktovka-artifacts/*.zip

@@ -1,0 +1,192 @@
+// !$*UTF8*$!
+{
+    archiveVersion = 1;
+    classes = {};
+    objectVersion = 56;
+    objects = {
+
+/* Begin PBXBuildFile section */
+        000000000000000000000031 /* DiktovkaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000021 /* DiktovkaApp.swift */; };
+        000000000000000000000032 /* DictationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000022 /* DictationView.swift */; };
+        000000000000000000000033 /* DictationController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000023 /* DictationController.swift */; };
+        000000000000000000000034 /* SpeechPause.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000024 /* SpeechPause.swift */; };
+        000000000000000000000035 /* Recognition.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000025 /* Recognition.swift */; };
+        000000000000000000000036 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000026 /* Assets.xcassets */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+        000000000000000000000020 /* Diktovka.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Diktovka.app; sourceTree = BUILT_PRODUCTS_DIR; };
+        000000000000000000000021 /* DiktovkaApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiktovkaApp.swift; sourceTree = "<group>"; };
+        000000000000000000000022 /* DictationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationView.swift; sourceTree = "<group>"; };
+        000000000000000000000023 /* DictationController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationController.swift; sourceTree = "<group>"; };
+        000000000000000000000024 /* SpeechPause.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechPause.swift; sourceTree = "<group>"; };
+        000000000000000000000025 /* Recognition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Recognition.swift; path = ../macos/Recognition.swift; sourceTree = "<group>"; };
+        000000000000000000000026 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+        000000000000000000000027 /* Diktovka.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Diktovka.xcconfig; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+        000000000000000000000043 /* Frameworks */ = {
+            isa = PBXFrameworksBuildPhase;
+            buildActionMask = 2147483647;
+            files = ();
+            runOnlyForDeploymentPostprocessing = 0;
+        };
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+        000000000000000000000010 = {
+            isa = PBXGroup;
+            children = (
+                000000000000000000000021 /* DiktovkaApp.swift */,
+                000000000000000000000022 /* DictationView.swift */,
+                000000000000000000000023 /* DictationController.swift */,
+                000000000000000000000024 /* SpeechPause.swift */,
+                000000000000000000000025 /* Recognition.swift */,
+                000000000000000000000026 /* Assets.xcassets */,
+                000000000000000000000027 /* Diktovka.xcconfig */,
+                000000000000000000000011 /* Products */,
+            );
+            sourceTree = "<group>";
+        };
+        000000000000000000000011 /* Products */ = {
+            isa = PBXGroup;
+            children = (000000000000000000000020 /* Diktovka.app */,);
+            name = Products;
+            sourceTree = "<group>";
+        };
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+        000000000000000000000002 /* Diktovka */ = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = 000000000000000000000051 /* Build configuration list for PBXNativeTarget "Diktovka" */;
+            buildPhases = (
+                000000000000000000000041 /* Prepare TinyASR */,
+                000000000000000000000042 /* Sources */,
+                000000000000000000000043 /* Frameworks */,
+                000000000000000000000044 /* Resources */,
+            );
+            buildRules = ();
+            dependencies = ();
+            name = Diktovka;
+            productName = Diktovka;
+            productReference = 000000000000000000000020 /* Diktovka.app */;
+            productType = "com.apple.product-type.application";
+        };
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+        000000000000000000000001 /* Project object */ = {
+            isa = PBXProject;
+            attributes = {
+                LastUpgradeCheck = 1600;
+                TargetAttributes = {
+                    000000000000000000000002 = {CreatedOnToolsVersion = 16.0; };
+                };
+            };
+            buildConfigurationList = 000000000000000000000050 /* Build configuration list for PBXProject "Diktovka" */;
+            compatibilityVersion = "Xcode 14.0";
+            developmentRegion = en;
+            hasScannedForEncodings = 0;
+            knownRegions = (en, Base,);
+            mainGroup = 000000000000000000000010;
+            productRefGroup = 000000000000000000000011 /* Products */;
+            projectDirPath = "";
+            projectRoot = "";
+            targets = (000000000000000000000002 /* Diktovka */,);
+        };
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+        000000000000000000000044 /* Resources */ = {
+            isa = PBXResourcesBuildPhase;
+            buildActionMask = 2147483647;
+            files = (000000000000000000000036 /* Assets.xcassets in Resources */,);
+            runOnlyForDeploymentPostprocessing = 0;
+        };
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+        000000000000000000000041 /* Prepare TinyASR */ = {
+            isa = PBXShellScriptBuildPhase;
+            alwaysOutOfDate = 1;
+            buildActionMask = 2147483647;
+            files = ();
+            inputPaths = ();
+            name = "Prepare TinyASR";
+            outputPaths = (
+                "$(DERIVED_FILE_DIR)/libtinyasr.a",
+                "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/uz.tzf.gz",
+                "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/en-ru-uk.tzf.gz",
+                "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/silero_vad.onnx.gz",
+                "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/LICENSE-TinyASR.txt",
+            );
+            runOnlyForDeploymentPostprocessing = 0;
+            shellPath = /bin/bash;
+            shellScript = "/bin/bash \"$PROJECT_DIR/prepare-build.sh\"\n";
+        };
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+        000000000000000000000042 /* Sources */ = {
+            isa = PBXSourcesBuildPhase;
+            buildActionMask = 2147483647;
+            files = (
+                000000000000000000000031 /* DiktovkaApp.swift in Sources */,
+                000000000000000000000032 /* DictationView.swift in Sources */,
+                000000000000000000000033 /* DictationController.swift in Sources */,
+                000000000000000000000034 /* SpeechPause.swift in Sources */,
+                000000000000000000000035 /* Recognition.swift in Sources */,
+            );
+            runOnlyForDeploymentPostprocessing = 0;
+        };
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+        000000000000000000000060 /* Debug */ = {
+            isa = XCBuildConfiguration;
+            buildSettings = {};
+            name = Debug;
+        };
+        000000000000000000000061 /* Release */ = {
+            isa = XCBuildConfiguration;
+            buildSettings = {};
+            name = Release;
+        };
+        000000000000000000000062 /* Debug */ = {
+            isa = XCBuildConfiguration;
+            baseConfigurationReference = 000000000000000000000027 /* Diktovka.xcconfig */;
+            buildSettings = {
+                SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+            };
+            name = Debug;
+        };
+        000000000000000000000063 /* Release */ = {
+            isa = XCBuildConfiguration;
+            baseConfigurationReference = 000000000000000000000027 /* Diktovka.xcconfig */;
+            buildSettings = {
+                SWIFT_COMPILATION_MODE = wholemodule;
+                SWIFT_OPTIMIZATION_LEVEL = "-O";
+            };
+            name = Release;
+        };
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+        000000000000000000000050 /* Build configuration list for PBXProject "Diktovka" */ = {
+            isa = XCConfigurationList;
+            buildConfigurations = (000000000000000000000060 /* Debug */, 000000000000000000000061 /* Release */,);
+            defaultConfigurationIsVisible = 0;
+            defaultConfigurationName = Release;
+        };
+        000000000000000000000051 /* Build configuration list for PBXNativeTarget "Diktovka" */ = {
+            isa = XCConfigurationList;
+            buildConfigurations = (000000000000000000000062 /* Debug */, 000000000000000000000063 /* Release */,);
+            defaultConfigurationIsVisible = 0;
+            defaultConfigurationName = Release;
+        };
+/* End XCConfigurationList section */
+    };
+    rootObject = 000000000000000000000001 /* Project object */;
+}
