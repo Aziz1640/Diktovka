@@ -5,8 +5,10 @@ release it to insert text into the focused app. The menu remembers your choice
 of Uzbek Latin, Uzbek Cyrillic, Russian, or English. Uzbek Latin uses the
 1995 spellings (ch, sh, o‘, g‘).
 
-Enable the microphone when macOS prompts you. In System Settings → Privacy &
-Security → Accessibility, add and enable Diktovka. On a Mac keyboard that uses
+Enable the microphone when macOS prompts you. Diktovka then opens Accessibility
+settings if needed. Enable Diktovka there, or add the installed copy from
+Applications if it is missing. To reopen the relevant permission step, choose
+**Ruxsatlarni sozlash** from the menu or press and release **F8**. On a Mac keyboard that uses
 F8 for Play/Pause, enable standard function keys in System Settings → Keyboard →
 Keyboard Shortcuts → Function Keys, or hold **Fn + F8**. Diktovka sends the standard **Command + V** shortcut if the original app and
 window are still focused. The most recent transcription is available under

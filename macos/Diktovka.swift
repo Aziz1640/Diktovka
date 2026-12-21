@@ -175,6 +175,8 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
     private var processing = false
     private var shortcutAvailable = false
     private var keyDown = false
+    private var openSetupOnRelease = false
+    private var microphonePromptPending = false
     private var lastTranscript: String?
     private var language = UserDefaults.standard.string(forKey: "dictationLanguage")
         .flatMap(DictationLanguage.init(rawValue:)) ?? .uzbek
@@ -197,12 +199,9 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
         }
         menu.addItem(languages)
 
-        let mic = NSMenuItem(title: "Mikrofon ruxsati", action: #selector(requestMicrophone), keyEquivalent: "")
-        mic.target = self
-        menu.addItem(mic)
-        let ax = NSMenuItem(title: "Accessibility ruxsati", action: #selector(requestAccessibility), keyEquivalent: "")
-        ax.target = self
-        menu.addItem(ax)
+        let permissions = NSMenuItem(title: "Ruxsatlarni sozlash", action: #selector(setUpPermissions), keyEquivalent: "")
+        permissions.target = self
+        menu.addItem(permissions)
         copy.target = self
         menu.addItem(copy)
         menu.addItem(.separator())
@@ -212,8 +211,13 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
 
         shortcutAvailable = shortcut.install()
         updateStatus(readiness)
-        if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
-            requestMicrophone()
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+        let defaults = UserDefaults.standard
+        let firstLaunchOfBuild = build != defaults.string(forKey: "permissionSetupBuild")
+        defaults.set(build, forKey: "permissionSetupBuild")
+        let microphone = AVCaptureDevice.authorizationStatus(for: .audio)
+        if microphone == .notDetermined || (firstLaunchOfBuild && microphone == .authorized && !AXIsProcessTrusted()) {
+            setUpPermissions()
         }
     }
 
@@ -246,24 +250,32 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
         if recording == nil, !processing { updateStatus(readiness) }
     }
 
-    @objc private func requestMicrophone() {
+    @objc private func setUpPermissions() {
+        guard recording == nil, !processing, !microphonePromptPending else { return }
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
         case .notDetermined:
-            AVCaptureDevice.requestAccess(for: .audio) { [weak self] _ in
+            microphonePromptPending = true
+            AVCaptureDevice.requestAccess(for: .audio) { [weak self] granted in
                 DispatchQueue.main.async { [weak self] in
-                    if let self { self.updateStatus(self.readiness) }
+                    guard let self else { return }
+                    self.microphonePromptPending = false
+                    if granted {
+                        self.setUpAccessibility()
+                    } else {
+                        self.updateStatus(self.readiness)
+                    }
                 }
             }
-        case .authorized: updateStatus(readiness)
+        case .authorized:
+            setUpAccessibility()
         default:
             openSettings("Privacy_Microphone")
         }
     }
 
-    @objc private func requestAccessibility() {
-        if AXIsProcessTrusted() {
-            updateStatus(readiness)
-        } else {
+    private func setUpAccessibility() {
+        updateStatus(readiness)
+        if !AXIsProcessTrusted() {
             let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
             _ = AXIsProcessTrustedWithOptions(options)
             openSettings("Privacy_Accessibility")
@@ -298,15 +310,20 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
             startRecording()
         } else {
             keyDown = false
-            finishRecording()
+            if openSetupOnRelease {
+                openSetupOnRelease = false
+                setUpPermissions()
+            } else {
+                finishRecording()
+            }
         }
     }
 
     private func startRecording() {
         guard recording == nil, !processing else { return }
         guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, AXIsProcessTrusted() else {
+            openSetupOnRelease = true
             updateStatus(readiness, symbol: "mic.slash")
-            NSSound.beep()
             return
         }
         guard let target = InsertionTarget() else {
