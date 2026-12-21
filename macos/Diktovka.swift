@@ -212,11 +212,8 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
 
         shortcutAvailable = shortcut.install()
         updateStatus(readiness)
-        if !UserDefaults.standard.bool(forKey: "didRequestMicrophone") {
-            UserDefaults.standard.set(true, forKey: "didRequestMicrophone")
-            if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
-                requestMicrophone()
-            }
+        if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
+            requestMicrophone()
         }
     }
 

@@ -21,7 +21,8 @@ lipo -create "$stage/arm64/Diktovka.app/Contents/MacOS/Diktovka" \
     "$stage/intel/Diktovka.app/Contents/MacOS/Diktovka" -output "$stage/Diktovka"
 mv "$stage/Diktovka" "$app/Contents/MacOS/Diktovka"
 if [ -n "${DIKTOVKA_APP_SIGN_IDENTITY:-}" ]; then
-    codesign --force --options runtime --timestamp --sign "$DIKTOVKA_APP_SIGN_IDENTITY" "$app"
+    codesign --force --options runtime --timestamp --entitlements "$here/Diktovka.entitlements" \
+        --sign "$DIKTOVKA_APP_SIGN_IDENTITY" "$app"
 else
     codesign --force --sign - "$app"
 fi

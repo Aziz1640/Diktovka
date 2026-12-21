@@ -64,7 +64,8 @@ cp "$here/Info.plist" "$contents/Info.plist"
 cp "$root/LICENSE" "$contents/Resources/LICENSE-TinyASR.txt"
 cp "$models/uz.tzf.gz" "$models/en-ru-uk.tzf.gz" "$models/silero_vad.onnx.gz" "$contents/Resources/"
 if [ -n "${DIKTOVKA_APP_SIGN_IDENTITY:-}" ]; then
-    codesign --force --options runtime --timestamp --sign "$DIKTOVKA_APP_SIGN_IDENTITY" "$bundle"
+    codesign --force --options runtime --timestamp --entitlements "$here/Diktovka.entitlements" \
+        --sign "$DIKTOVKA_APP_SIGN_IDENTITY" "$bundle"
 else
     codesign --force --sign - "$bundle"
 fi
