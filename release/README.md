@@ -28,3 +28,10 @@ upgrading from 1.5 or earlier.
 The Windows updater verifies its installer with EdDSA. Windows Authenticode
 signing is separate. If a Windows signing identity becomes available, sign
 the installer before generating the appcasts.
+
+For a macOS-only release, pass `macos` as the third argument to
+`make-appcasts.sh`. Before publishing as latest, include the unchanged
+`appcast-windows.xml` from the current public Windows release. Its enclosure
+continues to point to the Windows installer at its existing version tag.
+For the macOS 2.1 read-aloud build, set `DIKTOVKA_TTS_DIR` with the pinned
+assets prepared by `macos/prepare-tts.sh`.

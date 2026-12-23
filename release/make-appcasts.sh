@@ -2,8 +2,8 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-if [ "$#" -ne 2 ]; then
-    echo "Usage: release/make-appcasts.sh /path/to/release-assets /path/to/Sparkle/bin" >&2
+if [ "$#" -lt 2 ] || [ "$#" -gt 3 ] || { [ "$#" -eq 3 ] && [ "$3" != "macos" ]; }; then
+    echo "Usage: release/make-appcasts.sh /path/to/release-assets /path/to/Sparkle/bin [macos]" >&2
     exit 64
 fi
 assets="$(cd "$1" && pwd)"
@@ -69,6 +69,8 @@ PY
 }
 
 make_appcast macos Diktovka-macOS "$macos_update_key" "$macos_appcast" "$macos_build" "Diktovka-macOS-$version-app.zip"
-make_appcast windows Diktovka-Windows "$windows_update_key" "$windows_appcast" "$windows_build" "Diktovka-Windows-x64-$version.exe"
+if [ "${3:-}" != macos ]; then
+    make_appcast windows Diktovka-Windows "$windows_update_key" "$windows_appcast" "$windows_build" "Diktovka-Windows-x64-$version.exe"
+fi
 "$sparkle_bin/sign_update" --account Diktovka-macOS "$assets/appcast-macos.xml"
 "$sparkle_bin/sign_update" --account Diktovka-macOS --verify "$assets/appcast-macos.xml"

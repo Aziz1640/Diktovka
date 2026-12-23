@@ -10,9 +10,9 @@
     <key>CFBundleName</key><string>Diktovka</string>
     <key>CFBundleIconFile</key><string>Diktovka.icns</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>2.0</string>
-    <key>CFBundleVersion</key><string>12</string>
-    <key>LSMinimumSystemVersion</key><string>13.0</string>
+    <key>CFBundleShortVersionString</key><string>2.1</string>
+    <key>CFBundleVersion</key><string>13</string>
+    <key>LSMinimumSystemVersion</key><string>13.4</string>
     <key>LSUIElement</key><true/>
     <key>NSMicrophoneUsageDescription</key>
     <string>Tanlangan diktovka tugmasini bosib turganingizda ovozni yozish uchun mikrofon kerak.</string>
