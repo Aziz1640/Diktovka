@@ -32,7 +32,12 @@ verify_model uz.tzf.gz c401f86636f691edb358866ac1deafed68cc812f
 verify_model en-ru-uk.tzf.gz b3c9fc7d8f0270eaeae847dfb85d43e81450308f
 verify_model silero_vad.onnx.gz a7c248644718ed29544de783889463a292995045
 
-export MACOSX_DEPLOYMENT_TARGET=13.0
+tts="${DIKTOVKA_TTS_DIR:-}"
+minimum_macos=13.0
+if [ -n "$tts" ]; then
+    minimum_macos=13.4
+fi
+export MACOSX_DEPLOYMENT_TARGET="$minimum_macos"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/target}"
 architecture="${DIKTOVKA_ARCH:-$(uname -m)}"
 case "$architecture" in
@@ -43,14 +48,30 @@ esac
 cargo build --release --offline --features c-api --target "$target" --manifest-path "$root/Cargo.toml"
 mkdir -p "$contents/MacOS" "$contents/Resources" "$CARGO_TARGET_DIR/swift-cache"
 
-swift_options=(-O -target "$architecture-apple-macosx13.0")
+swift_options=(-O -target "$architecture-apple-macosx$minimum_macos")
 sparkle="${DIKTOVKA_SPARKLE_DIR:-}"
 if [ -n "$sparkle" ]; then
     swift_options+=(-D DIKTOVKA_UPDATES -F "$sparkle" -framework Sparkle
         -Xlinker -rpath -Xlinker @executable_path/../Frameworks)
-    mkdir "$contents/Frameworks"
+    mkdir -p "$contents/Frameworks"
     ditto "$sparkle/Sparkle.framework" "$contents/Frameworks/Sparkle.framework"
     cp "$sparkle/LICENSE" "$contents/Resources/LICENSE-Sparkle.txt"
+fi
+if [ -n "$tts" ]; then
+    runtime="$tts/runtime"
+    library="$runtime/lib/libonnxruntime.1.23.2.dylib"
+    mkdir -p "$contents/Frameworks" "$contents/Resources/UzbekSpeech"
+    cp "$library" "$contents/Frameworks/"
+    cp "$runtime/LICENSE" "$contents/Resources/UzbekSpeech/LICENSE-ONNX-Runtime.txt"
+    cp "$runtime/ThirdPartyNotices.txt" "$contents/Resources/UzbekSpeech/"
+    cp "$tts/model/LICENSE" "$contents/Resources/UzbekSpeech/LICENSE-OvozAI.txt"
+    cp "$tts/model/uz-frontend.mjs" "$tts/model/ovoz-tts-v1.onnx" "$contents/Resources/UzbekSpeech/"
+    xcrun clang -arch "$architecture" -O2 -I "$runtime/include" \
+        -c "$here/UzbekTTS.c" -o "$stage/uzbek-tts.o"
+    swift_options+=(-D DIKTOVKA_TTS -framework JavaScriptCore "$library" "$stage/uzbek-tts.o")
+    if [ -z "$sparkle" ]; then
+        swift_options+=(-Xlinker -rpath -Xlinker @executable_path/../Frameworks)
+    fi
 fi
 xcrun swiftc "${swift_options[@]}" \
     -module-cache-path "$CARGO_TARGET_DIR/swift-cache" \
@@ -71,6 +92,7 @@ iconutil -c icns "$iconset" -o "$contents/Resources/Diktovka.icns"
 
 plist="$contents/Info.plist"
 cp "$here/Info.plist" "$plist"
+plutil -replace LSMinimumSystemVersion -string "$minimum_macos" "$plist"
 if [ -n "$sparkle" ]; then
     source "$root/release/update-channel.sh"
     plutil -insert SUFeedURL -string "$macos_appcast" "$plist"

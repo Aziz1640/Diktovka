@@ -140,11 +140,7 @@ final class Recognizer {
             : result.trimmingCharacters(in: .whitespacesAndNewlines)
         guard language == .uzbek else { return text }
         // The model uses the revised Uzbek alphabet. This mode uses the 1995 Latin spellings.
-        let spellings = ["ç": "ch", "Ç": "Ch", "ş": "sh", "Ş": "Sh",
-                         "ö": "o‘", "Ö": "O‘", "ğ": "g‘", "Ğ": "G‘"]
-        return spellings.reduce(text) { text, pair in
-            text.replacingOccurrences(of: pair.key, with: pair.value)
-        }
+        return UzbekSpelling.standardLatin(text)
     }
 
     static func simplifiedPunctuation(in transcript: String) -> String {

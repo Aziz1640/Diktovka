@@ -141,6 +141,14 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
         title: "Yangilanishlarni tekshirish…", action: #selector(checkForUpdates), keyEquivalent: ""
     )
     #endif
+    #if DIKTOVKA_TTS
+    private let readAloud = UzbekReadAloud()
+    private var editingReadAloud = false
+    private let readAloudItem = NSMenuItem(title: "O‘zbekcha ovoz chiqarib o‘qish…",
+                                          action: #selector(readUzbekText), keyEquivalent: "")
+    private let stopReadingItem = NSMenuItem(title: "O‘qishni to‘xtatish",
+                                            action: #selector(stopReading), keyEquivalent: "")
+    #endif
     private var recording: Recording?
     private var processing = false
     private var shortcutAvailable = false
@@ -192,6 +200,12 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
         menu.addItem(permissions)
         copy.target = self
         menu.addItem(copy)
+        #if DIKTOVKA_TTS
+        readAloudItem.target = self
+        stopReadingItem.target = self
+        menu.addItem(readAloudItem)
+        menu.addItem(stopReadingItem)
+        #endif
         #if DIKTOVKA_UPDATES
         _ = updaterController
         checkForUpdatesItem.target = self
@@ -227,8 +241,15 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
         }
         punctuationItem.state = simplifyPunctuation ? .on : .off
         copy.isEnabled = lastTranscript != nil
+        #if DIKTOVKA_TTS
+        readAloudItem.isEnabled = recording == nil && !processing
+        stopReadingItem.isEnabled = readAloud.isActive
+        #endif
         #if DIKTOVKA_UPDATES
         checkForUpdatesItem.isEnabled = recording == nil && !processing && updaterController.updater.canCheckForUpdates
+        #endif
+        #if DIKTOVKA_TTS
+        if readAloud.isActive { return }
         #endif
         if !shortcutAvailable {
             shortcutAvailable = shortcut.install(selectedShortcut)
@@ -372,6 +393,26 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
         updateStatus("Matn nusxalandi")
     }
 
+    #if DIKTOVKA_TTS
+    @objc private func readUzbekText() {
+        guard recording == nil, !processing, !editingReadAloud else { return }
+        editingReadAloud = true
+        let enteredText = readAloud.prompt(initialText: lastTranscript ?? "")
+        editingReadAloud = false
+        guard let text = enteredText else { return }
+        readAloud.read(text, status: { [weak self] message, symbol in
+            self?.updateStatus(message, symbol: symbol)
+        }, finished: { [weak self] in
+            self?.updateStatus("Matn o‘qib bo‘lindi")
+        })
+    }
+
+    @objc private func stopReading() {
+        readAloud.stop()
+        updateStatus("O‘qish to‘xtatildi")
+    }
+    #endif
+
     private func updateStatus(_ message: String, symbol: String = "mic", recording: Bool = false) {
         summary.title = message
         statusItem.button?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: message)
@@ -400,6 +441,9 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
 
     private func startRecording() {
         guard recording == nil, !processing else { return }
+        #if DIKTOVKA_TTS
+        guard !editingReadAloud else { return }
+        #endif
         guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, AXIsProcessTrusted() else {
             openSetupOnRelease = true
             updateStatus(readiness, symbol: "mic.slash")
@@ -411,6 +455,9 @@ final class DictationApp: NSObject, NSApplicationDelegate, NSMenuDelegate, AVAud
             return
         }
 
+        #if DIKTOVKA_TTS
+        readAloud.stop()
+        #endif
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("diktovka-" + UUID().uuidString)
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,

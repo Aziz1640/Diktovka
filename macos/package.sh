@@ -46,12 +46,13 @@ version="$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.pl
 pkgbuild --root "$stage/root" --component-plist "$stage/components.plist" \
     --identifier local.tinyasr.diktovka.installer --version "$version" \
     --install-location /Applications "$stage/DiktovkaPayload.pkg"
+minimum_macos="$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist")"
 cat > "$stage/Distribution.xml" <<XML
 <?xml version="1.0" encoding="UTF-8"?>
 <installer-gui-script minSpecVersion="2">
   <title>Diktovka $version</title>
   <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
-  <allowed-os-versions><os-version min="13.0"/></allowed-os-versions>
+  <allowed-os-versions><os-version min="$minimum_macos"/></allowed-os-versions>
   <choices-outline><line choice="diktovka"/></choices-outline>
   <choice id="diktovka" visible="false">
     <pkg-ref id="local.tinyasr.diktovka.installer"/>
