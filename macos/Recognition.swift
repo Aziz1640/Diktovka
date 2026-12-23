@@ -115,27 +115,38 @@ final class Recognizer {
             throw DictationError.audio
         }
         guard file.length >= 1_600 else { return "" }
-        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(file.length)) else {
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 16_000),
+              let samples = buffer.floatChannelData?[0] else {
             throw DictationError.audio
         }
-        try file.read(into: buffer)
-        guard let samples = buffer.floatChannelData?[0] else { throw DictationError.audio }
         let model = try load(language.model)
         guard try supportedLanguages(for: language).contains(language.modelLanguage),
-              let transcription = tinyasr_file_new(model, samples, Int(buffer.frameLength), language.modelLanguage, 4) else {
+              let transcription = tinyasr_file_new(model, language.modelLanguage, 4) else {
             throw DictationError.decoding
         }
         defer { tinyasr_file_free(transcription) }
 
         var result = ""
         let decoder = JSONDecoder()
-        while let json = tinyasr_file_next(transcription) {
-            let words = try decoder.decode([Word].self, from: Data(String(cString: json).utf8))
-            for word in words where !word.text.isEmpty {
-                if !result.isEmpty, word.join != true { result += " " }
-                result += word.text
+        func drainTranscription() throws {
+            while let json = tinyasr_file_next(transcription) {
+                let words = try decoder.decode([Word].self, from: Data(String(cString: json).utf8))
+                for word in words where !word.text.isEmpty {
+                    if !result.isEmpty, word.join != true { result += " " }
+                    result += word.text
+                }
             }
         }
+
+        let end = file.length
+        while file.framePosition < end {
+            try file.read(into: buffer)
+            guard buffer.frameLength > 0 else { throw DictationError.audio }
+            tinyasr_file_push(transcription, samples, Int(buffer.frameLength))
+            try drainTranscription()
+        }
+        tinyasr_file_finish(transcription)
+        try drainTranscription()
         let text = simplifyPunctuation ? Self.simplifiedPunctuation(in: result)
             : result.trimmingCharacters(in: .whitespacesAndNewlines)
         guard language == .uzbek else { return text }
