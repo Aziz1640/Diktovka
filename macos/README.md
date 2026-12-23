@@ -64,3 +64,23 @@ path to attach the app’s own ticket from that submission and export it as a ZI
 ```sh
 macos/package.sh /path/to/models /path/to/Diktovka-macOS.pkg /path/to/Diktovka-app.zip
 ```
+
+## Offline Uzbek read-aloud
+
+Choose **O‘zbekcha ovoz chiqarib o‘qish…** from the menu bar, then paste text
+in Uzbek Latin or Cyrillic and choose **O‘qish**. If you dictated text earlier,
+the editor starts with the last transcription. Choose **O‘qishni to‘xtatish**
+to stop playback. Read-aloud does not request microphone or Accessibility permissions.
+
+TTS-enabled builds require macOS 13.4 or newer. Fetch the pinned
+[OvozAI model](https://huggingface.co/ali10x/ovoz-tts-v1) (Apache-2.0) and
+[ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT) once at build time.
+The app bundles the model, frontend, runtime and notices, and plays audio locally.
+
+```sh
+macos/prepare-tts.sh /path/to/new-tts-directory
+DIKTOVKA_TTS_DIR=/path/to/new-tts-directory macos/build.sh /path/to/models /path/to/output
+```
+
+Set the same `DIKTOVKA_TTS_DIR` when running `macos/package.sh` for an installer
+with read-aloud.
